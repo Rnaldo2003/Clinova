@@ -7,7 +7,7 @@ require('dotenv').config();
 
 // La clave de los tokens es obligatoria: sin ella cualquiera podría fabricar un token válido
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
-  console.error('✘ Falta JWT_SECRET en .env (pon un texto largo, de al menos 16 caracteres).');
+  console.error('ERROR: Falta JWT_SECRET en .env (pon un texto largo, de al menos 16 caracteres).');
   process.exit(1);
 }
 
@@ -15,6 +15,7 @@ const pool = require('./db');
 const { conectarMongo, mongoListo, requireMongo } = require('./mongo');
 const { requireAuth, requireRol } = require('./middleware/auth');
 const bitacora = require('./middleware/bitacora');
+const { requirePermiso, requireParaCambiar } = require('./permisos');
 
 const app = express();
 app.use(cors());              // permite que el frontend llame a la API
@@ -59,15 +60,16 @@ app.use('/app-movil', express.static(path.join(RAIZ, 'app-movil')));
 app.use('/api/auth',       require('./routes/auth'));
 app.use('/api/portal',     require('./routes/portal')); // portal de pacientes: usa su propio token
 app.use('/api/pacientes',  requireAuth, require('./routes/pacientes'));
-app.use('/api/citas',      requireAuth, require('./routes/citas'));
+app.use('/api/citas',      requireAuth, requireParaCambiar('citas'), require('./routes/citas'));
 app.use('/api/dashboard',  requireAuth, require('./routes/dashboard'));
-app.use('/api/inventario', requireAuth, require('./routes/inventario'));
-app.use('/api/consultas',  requireAuth, require('./routes/consultas'));
-app.use('/api/recetas',    requireAuth, require('./routes/recetas'));
+app.use('/api/inventario', requireAuth, requireParaCambiar('inventario'), require('./routes/inventario'));
+app.use('/api/consultas',  requireAuth, requirePermiso('clinicoVer'), require('./routes/consultas'));
+app.use('/api/recetas',    requireAuth, requirePermiso('clinicoVer'), require('./routes/recetas'));
+app.use('/api/laboratorio', requireAuth, require('./routes/laboratorio'));
 app.use('/api/catalogos',  requireAuth, require('./routes/catalogos'));
 app.use('/api/usuarios',   requireAuth, requireRol('admin', 'superadmin'), require('./routes/usuarios'));
 // Rutas que usan MongoDB
-app.use('/api/mensajes',       requireAuth, requireMongo, require('./routes/mensajes'));
+app.use('/api/mensajes',       requireAuth, requirePermiso('mensajes'), requireMongo, require('./routes/mensajes'));
 app.use('/api/notificaciones', requireAuth, requireMongo, require('./routes/notificaciones'));
 app.use('/api/bitacora',       requireAuth, requireRol('admin', 'superadmin'), requireMongo, require('./routes/bitacora'));
 
@@ -75,13 +77,24 @@ app.use('/api/bitacora',       requireAuth, requireRol('admin', 'superadmin'), r
 app.use((req, res) => res.status(404).json({ error: 'Ruta no encontrada: ' + req.url }));
 
 // --- Manejo de errores ---
+// Errores causados por datos mal escritos: se responden con 400 y un mensaje claro
+const DATOS_INVALIDOS = {
+  'entity.parse.failed': 'La petición no es un JSON válido',
+  ER_DATA_TOO_LONG: 'Uno de los textos es demasiado largo',
+  ER_TRUNCATED_WRONG_VALUE: 'Una fecha u hora no es válida',
+  ER_TRUNCATED_WRONG_VALUE_FOR_FIELD: 'Uno de los valores no es válido',
+  ER_WARN_DATA_OUT_OF_RANGE: 'Uno de los números está fuera de rango',
+  WARN_DATA_TRUNCATED: 'Uno de los valores no es válido',
+};
 app.use((err, _req, res, _next) => {
+  const invalido = DATOS_INVALIDOS[err.code || err.type];
+  if (invalido) return res.status(400).json({ error: invalido });
   console.error(err);
   res.status(500).json({ error: 'Error interno', detalle: pool.explicarErrorMySQL(err) });
 });
 
 const PORT = process.env.PORT || 4000;
-require('./migraciones').migrar().catch((e) => console.error('  ✘ Migraciones:', pool.explicarErrorMySQL(e)));
+require('./migraciones').migrar().catch((e) => console.error('  ERROR: Migraciones:', pool.explicarErrorMySQL(e)));
 conectarMongo(); // no bloquea: si MongoDB no está, la API arranca igual con MySQL
 app.listen(PORT, () => {
   console.log('==============================================');

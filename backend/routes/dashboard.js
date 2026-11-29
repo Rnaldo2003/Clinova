@@ -8,7 +8,7 @@ const { mongoListo } = require('../mongo');
 router.get('/resumen', async (_req, res, next) => {
   try {
     const [[pac]]  = await pool.query(
-      "SELECT COUNT(*) AS n FROM citas WHERE fecha = CURDATE()");
+      "SELECT COUNT(*) AS n FROM citas WHERE fecha = CURDATE() AND estado NOT IN ('Cancelada','No asistio')");
     const [[pend]] = await pool.query(
       "SELECT COUNT(*) AS n FROM citas WHERE fecha = CURDATE() AND estado IN ('Pendiente','Confirmada','En espera')");
     // Mensajes de pacientes sin leer (MongoDB)
@@ -61,7 +61,7 @@ router.get('/tipos-consulta', async (_req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT tipo, COUNT(*) AS total
-         FROM citas WHERE fecha = CURDATE()
+         FROM citas WHERE fecha = CURDATE() AND estado NOT IN ('Cancelada','No asistio')
         GROUP BY tipo ORDER BY total DESC`
     );
     res.json(rows);

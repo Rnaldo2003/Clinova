@@ -55,6 +55,14 @@ router.post('/', requireRol('medico', 'admin', 'superadmin'), async (req, res, n
   if (!items.length) return res.status(400).json({ error: 'Agrega al menos un medicamento' });
   if (items.length > 20) return res.status(400).json({ error: 'Máximo 20 medicamentos por receta' });
   const medicoId = req.usuario.rol === 'medico' ? req.usuario.id : (b.medico_id || req.usuario.id);
+  if (b.consulta_id) {
+    try {
+      const [[k]] = await pool.query('SELECT paciente_id FROM consultas WHERE id = ?', [b.consulta_id]);
+      if (!k || k.paciente_id !== Number(b.paciente_id)) {
+        return res.status(400).json({ error: 'La consulta no existe o es de otro paciente' });
+      }
+    } catch (e) { return next(e); }
+  }
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

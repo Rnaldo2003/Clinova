@@ -6,6 +6,19 @@ const { notificar } = require('../services/notificar');
 const ESTADOS = ['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'];
 const TIPOS = ['Consulta general', 'Control', 'Seguimiento', 'Primera consulta', 'Resultado de laboratorio', 'Otro'];
 
+// Devuelve el id de otra cita activa del médico cuyo horario se cruce (sin hora de fin se asumen 30 min)
+async function buscarChoque(b, excluirId = 0) {
+  const fin = b.hora_fin || null;
+  const [rows] = await pool.query(
+    `SELECT id FROM citas
+      WHERE medico_id = ? AND fecha = ? AND id <> ? AND estado NOT IN ('Cancelada','No asistio')
+        AND hora_inicio < COALESCE(CAST(? AS TIME), ADDTIME(CAST(? AS TIME), '00:30:00'))
+        AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > CAST(? AS TIME)
+      LIMIT 1`,
+    [b.medico_id, b.fecha, excluirId, fin, b.hora_inicio, b.hora_inicio]);
+  return rows.length ? rows[0].id : null;
+}
+
 // Listar citas. Filtros opcionales: ?fecha=YYYY-MM-DD  ?medico_id=1  ?estado=Confirmada
 router.get('/', async (req, res, next) => {
   try {
@@ -58,10 +71,9 @@ router.put('/:id', async (req, res, next) => {
       return res.status(400).json({ error: 'paciente_id, medico_id, fecha y hora_inicio son obligatorios' });
     }
     if (b.tipo && !TIPOS.includes(b.tipo)) return res.status(400).json({ error: 'tipo inválido', permitidos: TIPOS });
-    const [choque] = await pool.query(
-      `SELECT id FROM citas WHERE medico_id = ? AND fecha = ? AND hora_inicio = ? AND id <> ?
-          AND estado NOT IN ('Cancelada','No asistio')`, [b.medico_id, b.fecha, b.hora_inicio, req.params.id]);
-    if (choque.length) return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque[0].id });
+    if (b.hora_fin && b.hora_fin <= b.hora_inicio) return res.status(400).json({ error: 'La hora de fin debe ser después de la hora de inicio' });
+    const choque = await buscarChoque(b, req.params.id);
+    if (choque) return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
     const [r] = await pool.query(
       `UPDATE citas SET paciente_id=?, medico_id=?, servicio_id=?, fecha=?, hora_inicio=?, hora_fin=?, tipo=?, motivo=?, notas=?
         WHERE id=?`,
@@ -89,15 +101,10 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'estado inválido', permitidos: ESTADOS });
     }
 
-    // Evitar dos citas activas del mismo médico a la misma fecha y hora
-    const [choque] = await pool.query(
-      `SELECT id FROM citas
-        WHERE medico_id = ? AND fecha = ? AND hora_inicio = ?
-          AND estado NOT IN ('Cancelada','No asistio')`,
-      [b.medico_id, b.fecha, b.hora_inicio]
-    );
-    if (choque.length) {
-      return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque[0].id });
+    if (b.hora_fin && b.hora_fin <= b.hora_inicio) return res.status(400).json({ error: 'La hora de fin debe ser después de la hora de inicio' });
+    const choque = await buscarChoque(b);
+    if (choque) {
+      return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
     }
 
     const [r] = await pool.query(

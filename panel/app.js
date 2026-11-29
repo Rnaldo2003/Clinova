@@ -51,10 +51,22 @@ const C = (() => {
   /* ---------------- Usuario y permisos ---------------- */
   const yo = { id: null, nombre: '', rol: '', especialidad: null };
   const es = (...roles) => roles.includes(yo.rol);
+  // Misma tabla que backend/permisos.js (aquí solo sirve para ocultar lo que la API rechazaría)
+  const rolEn = (...roles) => () => es('superadmin', 'admin', ...roles);
   const permisos = {
-    clinico: () => es('medico', 'admin', 'superadmin'),        // consultas y recetas
-    signos: () => es('medico', 'enfermeria', 'admin', 'superadmin'),
-    admin: () => es('admin', 'superadmin'),
+    clinico: rolEn('medico'),                          // crear consultas y recetas
+    signos: rolEn('medico', 'enfermeria'),
+    admin: rolEn(),
+    clinicoVer: rolEn('medico', 'enfermeria'),
+    pacientesEditar: rolEn('medico', 'enfermeria', 'recepcion'),
+    pacientesBaja: rolEn(),
+    citas: rolEn('medico', 'enfermeria', 'recepcion'),
+    mensajes: rolEn('medico', 'enfermeria', 'recepcion'),
+    inventario: rolEn('enfermeria'),
+    portal: rolEn('medico', 'recepcion'),
+    labVer: rolEn('medico', 'enfermeria', 'laboratorio'),
+    labOrdenar: rolEn('medico'),
+    labResultados: rolEn('laboratorio'),
   };
 
   let _catalogos = null;
@@ -268,6 +280,11 @@ const C = (() => {
     $('#app').classList.remove('open');
     const v = vistas[clave];
     document.title = `${v.titulo} · Clinnova`;
+    if (v.permiso && !permisos[v.permiso]()) {
+      $('#view').innerHTML = vacio('Tu rol no tiene acceso a esta sección', '', 'i-lock');
+      return;
+    }
+    document.title = `${v.titulo} · Clinnova`;
     const el = $('#view');
     el.innerHTML = cargando();
     window.scrollTo(0, 0);
@@ -341,6 +358,7 @@ const C = (() => {
     const d = n.datos || {};
     if (n.tipo === 'Mensaje' && d.paciente_id) return `#/mensajes/${d.paciente_id}`;
     if (n.tipo === 'Inventario') return '#/inventario';
+    if (d.orden_id) return `#/laboratorio/ver/${d.orden_id}`;
     if (n.tipo === 'Cita') return '#/agenda';
     if (d.paciente_id) return `#/expediente/${d.paciente_id}`;
     return '';
@@ -376,10 +394,41 @@ const C = (() => {
     ponerContador('#navMsgCount', r.mensajes);
   }
 
+  // Copia el título de cada columna en sus celdas: en celular la tabla se muestra como tarjetas
+  function etiquetarTablas() {
+    $$('table.tbl').forEach((t) => {
+      const titulos = $$('thead th', t).map((th) => th.textContent.trim());
+      $$('tbody tr', t).forEach((tr) => [...tr.children].forEach((td, i) => {
+        if (i > 0 && !td.hasAttribute('data-l')) td.setAttribute('data-l', titulos[i] || '');
+      }));
+    });
+  }
+
+  /* ---------------- Exportar a Excel (CSV) ---------------- */
+  function celdaCSV(v) {
+    let s = String(v ?? '');
+    // Excel ejecuta como fórmula lo que empieza con = @ + - ; se neutraliza, sin tocar teléfonos ni números
+    if (/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-][\d\s().-]*$/.test(s))) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  // columnas: [['Título', (fila) => valor]]
+  function exportarCSV(nombre, columnas, filas, fechaArchivo = hoyISO()) {
+    if (!filas.length) return aviso('No hay datos para exportar', 'bad');
+    const texto = [columnas.map((c) => c[0]), ...filas.map((f) => columnas.map((c) => c[1](f)))]
+      .map((fila) => fila.map(celdaCSV).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/csv;charset=utf-8' }));
+    a.download = `${nombre}-${fechaArchivo}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    aviso(`${filas.length} filas exportadas`);
+  }
+
   /* ---------------- Arranque ---------------- */
   async function iniciar() {
     if (!TOKEN) return salir();
     barraSuperior();
+    new MutationObserver(etiquetarTablas).observe(document.body, { childList: true, subtree: true });
     try {
       Object.assign(yo, await api('/auth/me'));
     } catch (e) {
@@ -390,6 +439,9 @@ const C = (() => {
     $('#meName').textContent = titulo;
     $('#meRole').textContent = yo.especialidad || rolNombre(yo.rol);
     $('#meAv').textContent = iniciales(yo.nombre);
+    // El menú solo muestra las secciones que el rol puede usar
+    $$('#nav a[data-permiso]').forEach((a) => { a.hidden = !permisos[a.dataset.permiso](); });
+    if (!permisos.mensajes()) $$('a[href="#/mensajes"]').forEach((a) => { a.hidden = true; });
     window.addEventListener('hashchange', mostrar);
     mostrar();
     contadores();
@@ -401,7 +453,7 @@ const C = (() => {
     $, $$, esc, iniciales, avatar, colorDe, icono, vacio, cargando, aviso, fallo,
     modal, confirmar, formulario, leerForm, campoHTML, buscaPacienteHTML, montarBuscaPaciente,
     hoyISO, aFecha, fecha, fechaLarga, hora, fechaHora, hace, rolNombre, badgeEstado, estadoTexto, ESTADO_CLASE,
-    vista, ir, recargar, contadores, iniciar,
+    vista, ir, recargar, contadores, iniciar, exportarCSV,
     get rutaActual() { return rutaActual; },
   };
 })();

@@ -8,7 +8,7 @@ C.vista('inicio', {
       api('/dashboard/agenda-hoy'),
       api('/dashboard/semana'),
       api('/dashboard/tipos-consulta'),
-      api('/mensajes').catch(() => null),
+      C.permisos.mensajes() ? api('/mensajes').catch(() => null) : null,
     ]);
 
     const h = new Date().getHours();
@@ -52,7 +52,8 @@ C.vista('inicio', {
         ${stat(res.pacientes_hoy, 'Citas hoy', 'i-users', 'i-blue', 'agenda')}
         ${stat(res.en_espera, 'En sala de espera', 'i-follow', 'i-amber', 'agenda')}
         ${stat(res.atendidas, 'Atendidas', 'i-check', 'i-green', 'agenda')}
-        ${stat(res.mensajes, 'Mensajes sin leer', 'i-msg', 'i-purple', 'mensajes')}
+        ${C.permisos.mensajes() ? stat(res.mensajes, 'Mensajes sin leer', 'i-msg', 'i-purple', 'mensajes')
+          : stat(res.resultados_nuevos, 'Resultados por revisar', 'i-flask', 'i-purple', 'laboratorio')}
         ${stat(res.stock_bajo, 'Stock bajo', 'i-box', 'i-red', 'inventario/bajo')}
       </section>
 
@@ -84,7 +85,7 @@ C.vista('inicio', {
             </div>
           </div>` : ''}
 
-          <div class="card">
+          <div class="card" ${C.permisos.mensajes() ? '' : 'hidden'}>
             <div class="ch"><h3>${icono('i-msg')}Mensajes recientes</h3><a class="link" href="#/mensajes">Ver todos ${icono('i-chev')}</a></div>
             <div class="cb">
               ${convs === null ? vacio('Mensajes no disponibles', 'MongoDB no está corriendo.', 'i-msg')

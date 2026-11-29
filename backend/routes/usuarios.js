@@ -27,6 +27,19 @@ router.get('/:id', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// A una cuenta superadmin solo la puede modificar otro superadmin (editar, desactivar o cambiar su clave)
+async function protegerSuperadmin(req, res, next) {
+  try {
+    const [[u]] = await pool.query(
+      'SELECT r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = ?', [req.params.id]);
+    if (u && u.rol === 'superadmin' && req.usuario.rol !== 'superadmin') {
+      return res.status(403).json({ error: 'Solo un superadmin puede modificar a otro superadmin' });
+    }
+    next();
+  } catch (e) { next(e); }
+}
+router.use('/:id', (req, res, next) => (req.method === 'GET' ? next() : protegerSuperadmin(req, res, next)));
+
 // Editar datos y rol. Body: { nombres, apellidos, email, telefono?, colegiatura?, rol_id, especialidad_id? }
 router.put('/:id', async (req, res, next) => {
   try {

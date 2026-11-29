@@ -55,28 +55,53 @@ function datosConsulta(b) {
 }
 
 // Registrar consulta. Si viene cita_id, la cita pasa a "Atendida".
-// Body: { paciente_id, cita_id?, medico_id? (solo admin), motivo, historia, exploracion, diagnostico, cie10, tratamiento, indicaciones }
+// Si viene receta, se guarda junto con la consulta: o quedan las dos o ninguna.
+// Body: { paciente_id, cita_id?, medico_id? (solo admin), motivo, historia, exploracion, diagnostico, cie10, tratamiento, indicaciones,
+//         receta?: { notas?, items: [{ medicamento, dosis?, frecuencia?, duracion?, indicaciones? }] } }
 router.post('/', PUEDEN_EDITAR, async (req, res, next) => {
   const b = req.body;
   if (!b.paciente_id) return res.status(400).json({ error: 'paciente_id es obligatorio' });
   if (!b.motivo && !b.diagnostico) return res.status(400).json({ error: 'Escribe al menos el motivo o el diagnóstico' });
-  // El médico es quien inicia sesión; un admin puede indicar otro
-  const medicoId = req.usuario.rol === 'medico' ? req.usuario.id : (b.medico_id || req.usuario.id);
-  const conn = await pool.getConnection();
+  const items = ((b.receta && Array.isArray(b.receta.items)) ? b.receta.items : [])
+    .filter((i) => i && String(i.medicamento || '').trim());
+  if (items.length > 20) return res.status(400).json({ error: 'Máximo 20 medicamentos por receta' });
+  let conn;
   try {
+    conn = await pool.getConnection();
+    let cita = null;
+    if (b.cita_id) {
+      [[cita]] = await conn.query('SELECT paciente_id, medico_id FROM citas WHERE id = ?', [b.cita_id]);
+      if (!cita || cita.paciente_id !== Number(b.paciente_id)) {
+        return res.status(400).json({ error: 'La cita no existe o es de otro paciente' });
+      }
+    }
+    // El médico es quien inicia sesión; si registra un admin, se usa el indicado o el de la cita
+    const medicoId = req.usuario.rol === 'medico' ? req.usuario.id : (b.medico_id || (cita && cita.medico_id) || req.usuario.id);
     await conn.beginTransaction();
     const [r] = await conn.query(
       `INSERT INTO consultas (cita_id, paciente_id, medico_id, motivo, historia, exploracion, diagnostico, cie10, tratamiento, indicaciones)
        VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [b.cita_id || null, b.paciente_id, medicoId, ...datosConsulta(b)]);
     if (b.cita_id) await conn.query("UPDATE citas SET estado = 'Atendida' WHERE id = ?", [b.cita_id]);
+    let recetaId = null;
+    if (items.length) {
+      const [rx] = await conn.query(
+        'INSERT INTO recetas (consulta_id, paciente_id, medico_id, notas) VALUES (?,?,?,?)',
+        [r.insertId, b.paciente_id, medicoId, b.receta.notas || null]);
+      recetaId = rx.insertId;
+      for (const i of items) {
+        await conn.query(
+          'INSERT INTO receta_items (receta_id, medicamento, dosis, frecuencia, duracion, indicaciones) VALUES (?,?,?,?,?,?)',
+          [recetaId, String(i.medicamento).trim(), i.dosis || null, i.frecuencia || null, i.duracion || null, i.indicaciones || null]);
+      }
+    }
     await conn.commit();
-    res.status(201).json({ id: r.insertId, mensaje: 'Consulta registrada' });
+    res.status(201).json({ id: r.insertId, receta_id: recetaId, mensaje: 'Consulta registrada' });
   } catch (e) {
-    await conn.rollback();
+    if (conn) await conn.rollback();
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o cita no existe' });
     next(e);
-  } finally { conn.release(); }
+  } finally { if (conn) conn.release(); }
 });
 
 // Editar consulta (solo el médico que la hizo o un admin)

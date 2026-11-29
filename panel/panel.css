@@ -193,9 +193,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .sres .av{width:30px;height:30px;border-radius:9px;font-size:11px}
 
 /* ---------- Varios ---------- */
-.two{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start}
+/* minmax(0,…): sin esto, un texto largo en una columna ensancha esa columna y aplasta la otra */
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .stats.s5{grid-template-columns:repeat(5,1fr)}
+.stats.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+#nav a[hidden],a[hidden]{display:none!important}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.checks label{display:flex;align-items:center;gap:8px;font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer}
+.items .item.lab{grid-template-columns:2fr 1.2fr 1fr 1.4fr auto}
 .stock{display:flex;align-items:center;gap:10px;min-width:140px}
 .stock .bar{flex:1;height:7px;border-radius:5px;background:var(--line);overflow:hidden}
 .stock .bar i{display:block;height:100%;border-radius:5px}
@@ -205,7 +211,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .print-only{display:none}
 
 @media (max-width:1180px){
-  .two{grid-template-columns:1fr}
+  .two{grid-template-columns:minmax(0,1fr)}
   .stats.s5{grid-template-columns:repeat(3,1fr)}
   .kv{grid-template-columns:repeat(2,1fr)}
 }
@@ -217,8 +223,31 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 }
 @media (max-width:620px){
   .form{grid-template-columns:1fr}
-  .stats.s5{grid-template-columns:1fr 1fr}
+  .stats.s5{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .stats.s5 .stat{padding:12px;gap:9px}
+  .stats.s5 .arr{display:none}
+  .stats.s3{grid-template-columns:minmax(0,1fr);gap:10px}
+  .charts{grid-template-columns:minmax(0,1fr)}
+  .top .search{min-width:0}
+  .top .search input{min-width:0;padding-right:8px}
+  .top>.sp{display:none}
   .item{grid-template-columns:1fr 1fr}
+  .items .item.lab{grid-template-columns:1fr 1fr}
   .npanel{width:calc(100vw - 28px);right:-60px}
   .vhead h1{font-size:21px}
+  /* Las tablas se vuelven tarjetas: una por fila, con el nombre de cada columna */
+  .tbl thead{display:none}
+  table.tbl,.tbl tbody,.tbl tr{display:block;width:100%}
+  .tbl tr{padding:10px 14px;border-bottom:1px solid var(--line)}
+  .tbl tr:last-child{border-bottom:0}
+  .tbl td,.tbl tr:last-child td{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:4px 0;border:0;text-align:right;white-space:normal!important}
+  .tbl td::before{content:attr(data-l);flex:none;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--ink-3);text-align:left}
+  .tbl td:first-child{justify-content:flex-start;text-align:left}
+  .tbl td:first-child::before{display:none}
+  .tbl td{flex-wrap:wrap;row-gap:0;overflow-wrap:anywhere}
+  .tbl td>.sub:not(:only-child){flex-basis:100%}
+  .tbl td:empty{display:none}
+  .tbl td.acts{justify-content:flex-end;flex-wrap:wrap}
+  .tbl td>div{min-width:0}
+  .tbl .stock{min-width:0;flex:1;max-width:180px}
 }

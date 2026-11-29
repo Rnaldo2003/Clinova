@@ -121,6 +121,7 @@ textarea.inp{resize:vertical;min-height:80px}
 /* ---------- Solicitar cita ---------- */
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin:6px 0 12px}
 .slot{border:1.5px solid var(--line);background:var(--surface);border-radius:11px;padding:9px 0;font:600 13.5px Inter,sans-serif;cursor:pointer;color:var(--ink)}
+.slots>span{grid-column:1/-1}
 .slot:hover{border-color:var(--brand)}
 .slot.on{background:var(--brand-ink);border-color:var(--brand-ink);color:#fff}
 

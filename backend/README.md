@@ -73,12 +73,25 @@ Debe responder: `{ "api": "ok", "db": "conectada", "mongo": "conectada" }`
 |--------|------|----------|
 | GET  | `/api/consultas?paciente_id=&medico_id=&desde=&hasta=&q=` | Lista y búsqueda |
 | GET  | `/api/consultas/:id` | Consulta completa con sus recetas |
-| POST | `/api/consultas` | Registrar. Si trae `cita_id`, la cita pasa a "Atendida" |
+| POST | `/api/consultas` | Registrar. Si trae `cita_id`, la cita pasa a "Atendida". Con `receta: { notas, items }` guarda ambas juntas |
 | PUT  | `/api/consultas/:id` | Editar (solo el médico que la hizo o admin) |
 | GET  | `/api/recetas?paciente_id=&medico_id=&q=` | Lista y búsqueda por paciente o medicamento |
 | GET  | `/api/recetas/:id` | Receta con medicamentos y datos para imprimir |
 | POST | `/api/recetas` | Crear. Body: `paciente_id`, `consulta_id?`, `notas?`, `items: [{medicamento, dosis, frecuencia, duracion, indicaciones}]` |
 | DELETE | `/api/recetas/:id` | Anular (solo quien la hizo o admin) |
+
+### Laboratorio
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET  | `/api/laboratorio?paciente_id=&estado=&q=` | Órdenes |
+| GET  | `/api/laboratorio/:id` | Orden con resultados |
+| POST | `/api/laboratorio` | Pedir estudios. Body: `paciente_id`, `consulta_id?`, `estudios: []` |
+| PUT  | `/api/laboratorio/:id/resultados` | Cargar resultados. Body: `resultados: [{parametro, valor, unidad, rango_referencia}]`, `finalizar` |
+| PATCH | `/api/laboratorio/:id/estado` | `En proceso`, `Entregada` (revisada) o `Cancelada` |
+| GET  | `/api/portal/laboratorio` | El paciente ve sus resultados ya revisados |
+
+Los permisos de cada rol están en `permisos.js`.
 
 ### Recuperar contraseña (público)
 
@@ -138,6 +151,7 @@ Para el personal: `POST /api/pacientes/:id/portal` (`email`, `password`) da acce
 - Todas las rutas excepto `/api/health` y `/api/auth/login` exigen el header
   `Authorization: Bearer <token>`. Sin él responden **401**.
 - `/api/auth/register` solo lo puede usar un usuario con rol `admin` o `superadmin`.
+- Tras 5 contraseñas incorrectas con el mismo correo hay que esperar 15 minutos (**429**).
 - El servidor no arranca si falta `JWT_SECRET` en `.env` (mínimo 16 caracteres).
 
 ## Primer usuario para entrar
