@@ -41,6 +41,7 @@ router.get('/:id', async (req, res, next) => {
          LEFT JOIN clinicas cl ON cl.id = u.clinica_id
         WHERE r.id = ?`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Receta no encontrada' });
+    res.locals.expedienteId = rows[0].paciente_id;
     const [items] = await pool.query('SELECT * FROM receta_items WHERE receta_id = ? ORDER BY id', [req.params.id]);
     res.json({ ...rows[0], items });
   } catch (e) { next(e); }

@@ -66,6 +66,12 @@ app.use('/api/inventario', requireAuth, requireParaCambiar('inventario'), requir
 app.use('/api/consultas',  requireAuth, requirePermiso('clinicoVer'), require('./routes/consultas'));
 app.use('/api/recetas',    requireAuth, requirePermiso('clinicoVer'), require('./routes/recetas'));
 app.use('/api/laboratorio', requireAuth, require('./routes/laboratorio'));
+app.use('/api/seguimientos', requireAuth, requirePermiso('segVer'), require('./routes/seguimientos'));
+app.use('/api/pagos',      requireAuth, requirePermiso('cobros'), require('./routes/pagos'));
+app.use('/api/reportes',   requireAuth, requirePermiso('reportes'), require('./routes/reportes'));
+app.use('/api/documentos', requireAuth, requirePermiso('docs'), require('./routes/documentos'));
+app.use('/api/certificados', requireAuth, requirePermiso('clinicoVer'), require('./routes/certificados'));
+app.use('/api/recordatorios', requireAuth, requirePermiso('recordatorios'), require('./routes/recordatorios'));
 app.use('/api/catalogos',  requireAuth, require('./routes/catalogos'));
 app.use('/api/usuarios',   requireAuth, requireRol('admin', 'superadmin'), require('./routes/usuarios'));
 // Rutas que usan MongoDB
@@ -96,6 +102,7 @@ app.use((err, _req, res, _next) => {
 const PORT = process.env.PORT || 4000;
 require('./migraciones').migrar().catch((e) => console.error('  ERROR: Migraciones:', pool.explicarErrorMySQL(e)));
 conectarMongo(); // no bloquea: si MongoDB no está, la API arranca igual con MySQL
+require('./services/recordatorios').programar();
 app.listen(PORT, () => {
   console.log('==============================================');
   console.log(`  Clinnova API corriendo en http://localhost:${PORT}`);

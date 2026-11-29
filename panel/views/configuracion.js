@@ -1,4 +1,24 @@
 /* Configuración: mi perfil, usuarios del personal (admin) y bitácora (admin) */
+// Cómo se lee cada registro de la bitácora (lo usan Configuración y el Expediente)
+C.accionBitacora = function (r) {
+  const ACCION = { GET: ['Abrió', 'b-grey'], POST: ['Creó', 'b-green'], PUT: ['Editó', 'b-blue'], PATCH: ['Cambió', 'b-purple'], DELETE: ['Eliminó', 'b-red'] };
+  const [acc, cls] = /\/login$/.test(r.ruta) ? ['Entró', 'b-blue'] : ACCION[r.metodo] || [r.metodo, 'b-grey'];
+  return `<span class="badge ${cls}">${C.esc(acc)}</span>`;
+};
+C.queBitacora = function (r) {
+  const m = r.ruta.replace('/api/', '').split('/');
+  const mapa = {
+    auth: m[1] === 'login' ? 'Inicio de sesión' : m[1] === 'password' ? 'Contraseña' : m[1] === 'recuperar' ? 'Pidió recuperar contraseña' : m[1] === 'restablecer' ? 'Restableció contraseña' : 'Usuario',
+    pacientes: m[2] === 'signos' ? 'Signos vitales' : m[2] === 'historial' ? 'Expediente' : m[2] === 'portal' ? 'Acceso al portal' : 'Paciente',
+    citas: m[2] === 'estado' ? 'Estado de cita' : 'Cita', consultas: 'Consulta', recetas: 'Receta', laboratorio: 'Laboratorio',
+    inventario: m[2] === 'movimiento' ? 'Movimiento de inventario' : 'Inventario', mensajes: 'Mensaje', notificaciones: 'Notificación', usuarios: 'Usuario',
+    seguimientos: 'Seguimiento', pagos: m[2] === 'abonos' ? 'Pago' : 'Cobro', documentos: 'Documento', certificados: m[1] === 'referencias' ? 'Referencia' : 'Constancia', recordatorios: 'Recordatorios',
+    portal: m[1] === 'login' ? 'Inicio de sesión' : m[1] === 'mensajes' ? 'Mensaje (portal)' : m[1] === 'citas' ? 'Cita (portal)' : m[1] === 'yo' ? 'Sus datos' : 'Portal',
+  };
+  const num = m.find((x) => /^\d+$/.test(x));
+  return (mapa[m[0]] || m[0]) + (num ? ' #' + num : '');
+};
+
 C.vista('configuracion', {
   titulo: 'Configuración',
   async render(el, params) {
@@ -107,21 +127,14 @@ C.vista('configuracion', {
       const [regs, us] = await Promise.all([api('/bitacora?limite=200').catch((e) => e), api('/usuarios')]);
       if (regs instanceof Error) { box.innerHTML = vacio('Bitácora no disponible', regs.status === 503 ? 'MongoDB no está corriendo.' : regs.message, 'i-list'); return; }
       const nom = Object.fromEntries(us.map((u) => [u.id, u.nombres + ' ' + u.apellidos]));
-      const ACCION = { POST: ['Creó', 'b-green'], PUT: ['Editó', 'b-blue'], PATCH: ['Cambió', 'b-purple'], DELETE: ['Eliminó', 'b-red'] };
-      const QUE = (r) => {
-        const m = r.ruta.replace('/api/', '').split('/');
-        const mapa = { auth: m[1] === 'login' ? 'Inicio de sesión' : m[1] === 'password' ? 'Contraseña' : m[1] === 'recuperar' ? 'Pidió recuperar contraseña' : m[1] === 'restablecer' ? 'Restableció contraseña' : 'Usuario', pacientes: m[2] === 'signos' ? 'Signos vitales' : 'Paciente', citas: m[2] === 'estado' ? 'Estado de cita' : 'Cita', consultas: 'Consulta', recetas: 'Receta', inventario: m[2] === 'movimiento' ? 'Movimiento de inventario' : 'Inventario', mensajes: 'Mensaje', notificaciones: 'Notificación', usuarios: 'Usuario', portal: m[1] === 'login' ? 'Inicio de sesión' : m[1] === 'mensajes' ? 'Mensaje (portal)' : m[1] === 'citas' ? 'Cita (portal)' : m[1] === 'yo' ? 'Sus datos' : 'Portal' };
-        return (mapa[m[0]] || m[0]) + (m[1] && /^\d+$/.test(m[1]) ? ' #' + m[1] : '');
-      };
-      box.innerHTML = `<div class="toolbar"><span class="sub">Últimas ${regs.length} acciones que cambiaron datos (se guarda en MongoDB)</span></div>
+      box.innerHTML = `<div class="toolbar"><span class="sub">Últimas ${regs.length} acciones: cambios, inicios de sesión y aperturas de expedientes</span></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sobre</th><th>Resultado</th></tr></thead><tbody>
         ${regs.map((r) => {
-          const [acc, cls] = /\/login$/.test(r.ruta) ? ['Entró', 'b-blue'] : ACCION[r.metodo] || [r.metodo, 'b-grey'];
           const ok = r.status < 400;
           return `<tr><td style="white-space:nowrap">${fechaHora(r.fecha)}</td>
             <td>${r.usuario_id ? esc(nom[r.usuario_id] || 'Usuario #' + r.usuario_id) : r.paciente_id ? `<a href="#/expediente/${r.paciente_id}">Paciente #${r.paciente_id}</a>` : '<span class="sub">Sin sesión</span>'}${r.rol ? `<div class="sub">${r.rol === 'paciente' ? 'Portal de pacientes' : esc(rolNombre(r.rol))}</div>` : ''}</td>
-            <td><span class="badge ${cls}">${acc}</span></td>
-            <td>${esc(QUE(r))}<div class="sub">${esc(r.metodo)} ${esc(r.ruta)}</div></td>
+            <td>${C.accionBitacora(r)}</td>
+            <td>${esc(C.queBitacora(r))}<div class="sub">${esc(r.metodo)} ${esc(r.ruta)}</div></td>
             <td>${ok ? '<span class="badge b-green">Correcto</span>' : `<span class="badge b-red">Error ${r.status}</span>`}</td></tr>`;
         }).join('')}</tbody></table></div>`;
     }

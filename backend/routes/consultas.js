@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { requireRol } = require('../middleware/auth');
+const { esFecha, hoyISO, texto } = require('../utiles');
 
 const PUEDEN_EDITAR = requireRol('medico', 'admin', 'superadmin');
 
@@ -41,6 +42,7 @@ router.get('/:id', async (req, res, next) => {
          FROM consultas c JOIN pacientes p ON p.id = c.paciente_id JOIN usuarios u ON u.id = c.medico_id
         WHERE c.id = ?`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Consulta no encontrada' });
+    res.locals.expedienteId = rows[0].paciente_id;
     const [recetas] = await pool.query('SELECT id, fecha, notas FROM recetas WHERE consulta_id = ?', [req.params.id]);
     for (const r of recetas) {
       [r.items] = await pool.query('SELECT * FROM receta_items WHERE receta_id = ?', [r.id]);
@@ -77,6 +79,11 @@ router.post('/', PUEDEN_EDITAR, async (req, res, next) => {
     }
     // El médico es quien inicia sesión; si registra un admin, se usa el indicado o el de la cita
     const medicoId = req.usuario.rol === 'medico' ? req.usuario.id : (b.medico_id || (cita && cita.medico_id) || req.usuario.id);
+    // Control pendiente que deja el médico (se guarda junto con la consulta)
+    const seg = b.seguimiento && b.seguimiento.fecha_programada ? b.seguimiento : null;
+    if (seg && (!esFecha(seg.fecha_programada) || seg.fecha_programada < hoyISO())) {
+      return res.status(400).json({ error: 'La fecha del seguimiento debe ser de hoy en adelante' });
+    }
     await conn.beginTransaction();
     const [r] = await conn.query(
       `INSERT INTO consultas (cita_id, paciente_id, medico_id, motivo, historia, exploracion, diagnostico, cie10, tratamiento, indicaciones)
@@ -94,6 +101,11 @@ router.post('/', PUEDEN_EDITAR, async (req, res, next) => {
           'INSERT INTO receta_items (receta_id, medicamento, dosis, frecuencia, duracion, indicaciones) VALUES (?,?,?,?,?,?)',
           [recetaId, String(i.medicamento).trim(), i.dosis || null, i.frecuencia || null, i.duracion || null, i.indicaciones || null]);
       }
+    }
+    if (seg) {
+      await conn.query(
+        'INSERT INTO seguimientos (paciente_id, medico_id, consulta_id, descripcion, fecha_programada) VALUES (?,?,?,?,?)',
+        [b.paciente_id, medicoId, r.insertId, texto(seg.descripcion) || texto(`Control: ${b.diagnostico || b.motivo}`), seg.fecha_programada]);
     }
     await conn.commit();
     res.status(201).json({ id: r.insertId, receta_id: recetaId, mensaje: 'Consulta registrada' });

@@ -9,9 +9,39 @@ const COLUMNAS = [
   ['pacientes', 'portal_activo', 'TINYINT(1) NOT NULL DEFAULT 0'],
   ['pacientes', 'password_hash', 'VARCHAR(255) NULL'],
   ['pacientes', 'portal_ultimo_acceso', 'DATETIME NULL'],
+  ['citas', 'recordatorio_enviado', 'DATETIME NULL'],
+  ['pagos', 'concepto', 'VARCHAR(160) NULL'],
+  ['documentos', 'mime', 'VARCHAR(60) NULL'],
+  ['documentos', 'visible_paciente', 'TINYINT(1) NOT NULL DEFAULT 0'],
+];
+
+const TABLAS = [
+  `CREATE TABLE IF NOT EXISTS pago_abonos (
+     id          INT AUTO_INCREMENT PRIMARY KEY,
+     pago_id     INT           NOT NULL,
+     monto       DECIMAL(10,2) NOT NULL,
+     metodo      ENUM('Efectivo','Tarjeta','Transferencia','Otro') NOT NULL DEFAULT 'Efectivo',
+     recibido_por INT,
+     fecha       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT fk_abono_pago FOREIGN KEY (pago_id) REFERENCES pagos(id) ON DELETE CASCADE,
+     CONSTRAINT fk_abono_usr  FOREIGN KEY (recibido_por) REFERENCES usuarios(id)
+   ) ENGINE=InnoDB`,
+  `CREATE TABLE IF NOT EXISTS constancias (
+     id          INT AUTO_INCREMENT PRIMARY KEY,
+     paciente_id INT           NOT NULL,
+     medico_id   INT           NOT NULL,
+     tipo        ENUM('Constancia','Incapacidad') NOT NULL DEFAULT 'Constancia',
+     desde       DATE          NOT NULL,
+     hasta       DATE          NOT NULL,
+     motivo      VARCHAR(500)  NOT NULL,
+     fecha       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT fk_const_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
+     CONSTRAINT fk_const_medico   FOREIGN KEY (medico_id)   REFERENCES usuarios(id)
+   ) ENGINE=InnoDB`,
 ];
 
 async function migrar() {
+  for (const sql of TABLAS) await pool.query(sql);
   for (const [tabla, col, def] of COLUMNAS) {
     const [rows] = await pool.query(
       `SELECT 1 FROM information_schema.COLUMNS
@@ -20,6 +50,14 @@ async function migrar() {
       await pool.query(`ALTER TABLE \`${tabla}\` ADD COLUMN \`${col}\` ${def}`);
       console.log(`  Migración: columna ${tabla}.${col} agregada`);
     }
+  }
+  // Un cobro se puede anular (no se borra, para que quede el registro)
+  const [[estado]] = await pool.query(
+    `SELECT COLUMN_TYPE AS tipo FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pagos' AND COLUMN_NAME = 'estado'`);
+  if (estado && !estado.tipo.includes('Anulado')) {
+    await pool.query("ALTER TABLE pagos MODIFY estado ENUM('Pendiente','Parcial','Pagado','Vencido','Anulado') NOT NULL DEFAULT 'Pendiente'");
+    console.log('  Migración: estado Anulado agregado a pagos');
   }
 }
 

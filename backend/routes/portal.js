@@ -13,6 +13,8 @@ const { requirePaciente, JWT_SECRET } = require('../middleware/auth');
 const { mongoListo } = require('../mongo');
 const limitarIntentos = require('../middleware/limite');
 const { notificar, notificarRoles } = require('../services/notificar');
+const archivos = require('../services/archivos');
+const { datosConstancia, datosReferencia } = require('../services/certificados');
 
 const HORARIO = { inicio: 8 * 60, fin: 17 * 60, paso: 30 }; // 08:00 a 17:00, cada 30 min
 
@@ -266,6 +268,46 @@ router.get('/laboratorio', async (req, res, next) => {
         'SELECT parametro, valor, unidad, rango_referencia FROM resultados_laboratorio WHERE orden_id = ? ORDER BY id', [o.id]);
     }
     res.json(ordenes);
+  } catch (e) { next(e); }
+});
+
+// ---------- Documentos que la clínica le compartió ----------
+router.get('/documentos', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, tipo, titulo, mime, creado_en FROM documentos
+        WHERE paciente_id = ? AND visible_paciente = 1 AND mime IS NOT NULL ORDER BY creado_en DESC, id DESC`, [req.paciente.id]);
+    res.json(rows);
+  } catch (e) { next(e); }
+});
+
+router.get('/documentos/:id/archivo', async (req, res, next) => {
+  try {
+    const [[d]] = await pool.query(
+      'SELECT titulo, mime, archivo_url FROM documentos WHERE id = ? AND paciente_id = ? AND visible_paciente = 1',
+      [req.params.id, req.paciente.id]);
+    if (!d) return res.status(404).json({ error: 'Documento no encontrado' });
+    archivos.responder(res, d, next);
+  } catch (e) { next(e); }
+});
+
+// ---------- Constancias, incapacidades y referencias ----------
+router.get('/certificados', async (req, res, next) => {
+  try {
+    const filtro = { paciente_id: req.paciente.id };
+    const [constancias, referencias] = await Promise.all([datosConstancia(filtro), datosReferencia(filtro)]);
+    res.json({ constancias, referencias });
+  } catch (e) { next(e); }
+});
+
+// ---------- Controles pendientes que dejó el médico ----------
+router.get('/seguimientos', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT s.id, s.descripcion, s.fecha_programada, CONCAT(u.nombres,' ',u.apellidos) AS medico
+         FROM seguimientos s LEFT JOIN usuarios u ON u.id = s.medico_id
+        WHERE s.paciente_id = ? AND s.estado = 'Pendiente' ORDER BY s.fecha_programada LIMIT 20`, [req.paciente.id]);
+    res.json(rows);
   } catch (e) { next(e); }
 });
 

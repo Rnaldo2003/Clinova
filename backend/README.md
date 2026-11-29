@@ -91,6 +91,38 @@ Debe responder: `{ "api": "ok", "db": "conectada", "mongo": "conectada" }`
 | PATCH | `/api/laboratorio/:id/estado` | `En proceso`, `Entregada` (revisada) o `Cancelada` |
 | GET  | `/api/portal/laboratorio` | El paciente ve sus resultados ya revisados |
 
+### Seguimientos, cobros y reportes
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET  | `/api/seguimientos?estado=&paciente_id=&medico_id=&vencidos=1` | Lista |
+| POST · PUT | `/api/seguimientos`, `/api/seguimientos/:id` | Crear / editar. Body: `paciente_id`, `descripcion`, `fecha_programada` |
+| PATCH | `/api/seguimientos/:id/estado` | `Pendiente`, `Completado` o `Cancelado` |
+| GET  | `/api/pagos?estado=porcobrar&paciente_id=&desde=&hasta=&q=` | Cobros |
+| GET  | `/api/pagos/resumen?fecha=`, `/api/pagos/:id` | Caja del día / detalle con abonos |
+| POST | `/api/pagos` | Body: `paciente_id`, `concepto`, `monto_total`, `abono?`, `metodo?`, `cita_id?` |
+| POST | `/api/pagos/:id/abonos` | Body: `monto`, `metodo` |
+| PATCH | `/api/pagos/:id/anular` | Solo admin |
+| GET  | `/api/reportes?desde=&hasta=` | Resumen del periodo (máximo un año) |
+
+Una consulta nueva (`POST /api/consultas`) también acepta `seguimiento: { fecha_programada, descripcion }`.
+
+### Documentos, constancias y recordatorios
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET  | `/api/documentos?paciente_id=` | Documentos del paciente |
+| POST | `/api/documentos?paciente_id=&tipo=&titulo=` | Subir: el cuerpo es el archivo (PDF, PNG o JPG, máx. 8 MB) |
+| GET  | `/api/documentos/:id/archivo` | Descargar |
+| PATCH | `/api/documentos/:id/visible` | Mostrar en el portal. Body: `visible` |
+| DELETE | `/api/documentos/:id` | Quien lo subió o admin |
+| GET  | `/api/certificados?paciente_id=` | Constancias y referencias |
+| POST | `/api/certificados/constancias` | Body: `paciente_id`, `tipo`, `desde`, `hasta`, `motivo`, `medico_id` (si emite un admin) |
+| POST | `/api/certificados/referencias` | Body: `paciente_id`, `especialidad_destino`, `motivo`, `medico_id?` |
+| PATCH | `/api/certificados/referencias/:id/estado` | `Enviada`, `Aceptada`, `Atendida`, `Cerrada` |
+| GET · POST | `/api/recordatorios` | A quién avisar / enviar. `fecha` opcional (por defecto, mañana) |
+| GET  | `/api/portal/seguimientos`, `/api/portal/documentos`, `/api/portal/documentos/:id/archivo`, `/api/portal/certificados` | Lo que ve el paciente |
+
 Los permisos de cada rol están en `permisos.js`.
 
 ### Recuperar contraseña (público)
@@ -140,11 +172,11 @@ Para el personal: `POST /api/pacientes/:id/portal` (`email`, `password`) da acce
 | PATCH | `/api/notificaciones/:id/leida` | Marca una como leída |
 | PATCH | `/api/notificaciones/leer-todas` | Marca todas como leídas |
 | DELETE | `/api/notificaciones/:id` | Borra una |
-| GET  | `/api/bitacora?usuario_id=&metodo=&desde=&hasta=` | Auditoría — **solo admin/superadmin** |
+| GET  | `/api/bitacora?expediente_id=&usuario_id=&metodo=&desde=&hasta=` | Auditoría — **solo admin/superadmin** |
 
 **Notificaciones automáticas:** al crear una cita (al médico), cuando el paciente pasa a "En espera" (al médico), cuando llega un mensaje de un paciente (médicos, recepción y admin) y cuando un artículo queda en stock bajo (admin).
 
-**Bitácora:** cada POST, PUT, PATCH y DELETE queda registrado con usuario, ruta, resultado y hora. Nunca se guarda el contenido de la petición (podría tener contraseñas o datos médicos).
+**Bitácora:** cada POST, PUT, PATCH y DELETE queda registrado con usuario, ruta, resultado, paciente y hora, igual que cada vez que el personal abre un expediente, consulta, receta, resultado o documento. Nunca se guarda el contenido de la petición (podría tener contraseñas o datos médicos).
 
 ## Seguridad
 
@@ -183,7 +215,14 @@ backend/
 ├── mongo.js             # conexión a MongoDB (Mongoose)
 ├── models/              # Mensaje, Notificacion, Bitacora (MongoDB)
 ├── services/
-│   └── notificar.js     # crea notificaciones
+│   ├── notificar.js     # crea notificaciones
+│   ├── correo.js        # envío de correos (o a la terminal)
+│   ├── recordatorios.js # avisos de citas
+│   ├── archivos.js      # documentos subidos
+│   └── certificados.js  # consultas de constancias y referencias
+├── uploads/             # documentos de pacientes (NO se sube a git)
+├── permisos.js          # qué puede hacer cada rol
+├── migraciones.js       # actualiza bases anteriores al arrancar
 ├── middleware/
 │   ├── auth.js          # requireAuth / requireRol
 │   └── bitacora.js      # registra cada cambio en MongoDB
@@ -200,6 +239,13 @@ backend/
     ├── inventario.js
     ├── consultas.js
     ├── recetas.js
+    ├── laboratorio.js
+    ├── seguimientos.js
+    ├── pagos.js
+    ├── reportes.js
+    ├── documentos.js
+    ├── certificados.js
+    ├── recordatorios.js
     ├── usuarios.js       # solo admin
     ├── catalogos.js      # listas para formularios
     ├── portal.js         # portal de pacientes

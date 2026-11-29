@@ -8,6 +8,9 @@ node_modules/
 .DS_Store
 Thumbs.db
 
+# Documentos que suben los usuarios (datos de pacientes)
+backend/uploads/
+
 # Logs
 *.log
 npm-debug.log*

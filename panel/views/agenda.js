@@ -53,6 +53,32 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
   });
 };
 
+// Avisar por correo a quienes tienen cita (por defecto, mañana)
+C.recordatorios = async function (fecha) {
+  const { esc, icono, hora } = C;
+  const r = await C.api('/recordatorios' + (fecha ? '?fecha=' + fecha : ''));
+  const pendientes = r.citas.filter((c) => !c.recordatorio_enviado && c.email).length;
+  const m = C.modal({
+    titulo: 'Recordatorios de citas', tam: 'lg',
+    cuerpo: `${r.correo_configurado ? '' : `<div class="alert" style="margin:0 0 12px">${icono('i-alert')}<div>El correo no está configurado: los mensajes solo se muestran en la terminal del servidor y no les llegan a los pacientes.</div></div>`}
+      <label class="sub">Citas del día <input class="inp" type="date" id="rfecha" value="${r.fecha}" min="${C.hoyISO()}" style="width:auto"></label>
+      ${r.citas.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Hora</th><th>Paciente</th><th>Contacto</th><th>Aviso</th></tr></thead><tbody>
+        ${r.citas.map((c) => `<tr><td>${hora(c.hora)}</td><td><b>${esc(c.paciente)}</b></td><td class="sub">${esc(c.email || 'sin correo')}<br>${esc(c.telefono || '')}</td>
+          <td>${c.recordatorio_enviado ? '<span class="badge b-green">Enviado</span>' : c.email ? '<span class="badge b-amber">Pendiente</span>' : '<span class="badge b-grey">Llamar</span>'}</td></tr>`).join('')}</tbody></table></div>`
+        : C.vacio('No hay citas por avisar ese día', '', 'i-cal')}`,
+    pie: `<button class="btn" data-x>Cerrar</button><button class="btn pri" data-enviar ${pendientes ? '' : 'disabled'}>${icono('i-send')}${r.correo_configurado ? 'Enviar' : 'Probar en la terminal'} (${pendientes})</button>`,
+  });
+  m.el.querySelector('#rfecha').addEventListener('change', (e) => { if (e.target.value) { m.cerrar(); C.recordatorios(e.target.value).catch(C.fallo); } });
+  m.el.querySelector('[data-enviar]').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const x = await C.api('/recordatorios', { method: 'POST', body: { fecha: r.fecha } });
+      C.aviso(x.simulado ? `${x.enviados} mostrados en la terminal (no se enviaron)` : `${x.enviados} recordatorios enviados${x.errores ? `, ${x.errores} fallaron` : ''}`, x.errores ? 'bad' : 'ok');
+      m.cerrar();
+    } catch (err) { C.fallo(err); m.cerrar(); }
+  });
+};
+
 C.cambiarEstadoCita = async function (id, estado) {
   await C.api(`/citas/${id}/estado`, { method: 'PATCH', body: { estado } });
   C.aviso(`Cita marcada como "${C.estadoTexto(estado)}"`);
@@ -72,7 +98,7 @@ C.vista('agenda', {
 
     el.innerHTML = `
       <div class="vhead"><div><h1>Agenda</h1><p id="adia"></p></div>
-        <div class="acts">${C.permisos.admin() ? `<button class="btn" id="expC">${icono('i-download')}Exportar</button>` : ''}${C.permisos.citas() ? `<button class="btn pri" id="nuevaC">${icono('i-plus')}Nueva cita</button>` : ''}</div></div>
+        <div class="acts">${C.permisos.recordatorios() ? `<button class="btn" id="recordar">${icono('i-bell')}Recordatorios</button>` : ''}${C.permisos.admin() ? `<button class="btn" id="expC">${icono('i-download')}Exportar</button>` : ''}${C.permisos.citas() ? `<button class="btn pri" id="nuevaC">${icono('i-plus')}Nueva cita</button>` : ''}</div></div>
       <div class="card">
         <div class="toolbar">
           <div class="daynav">
@@ -122,6 +148,7 @@ C.vista('agenda', {
           <td class="acts">
             ${C.permisos.signos() && !['Atendida', 'Cancelada', 'No asistio'].includes(c.estado) ? `<button class="ibtn" title="Signos vitales" data-signos="${c.id}" data-p="${c.paciente_id}" data-n="${esc(c.paciente)}">${icono('i-heart')}</button>` : ''}
             ${C.permisos.clinico() && !['Atendida', 'Cancelada', 'No asistio'].includes(c.estado) ? `<a class="btn sm pri" href="#/consultas/nueva/${c.paciente_id}/${c.id}">${icono('i-steth')}Atender</a>` : ''}
+            ${C.permisos.cobros() && !['Cancelada', 'No asistio'].includes(c.estado) ? `<a class="ibtn" title="Cobrar" href="#/cobros/nuevo/${c.paciente_id}/${c.id}">${icono('i-coins')}</a>` : ''}
             ${C.permisos.citas() ? `<button class="ibtn" title="Editar / reprogramar" data-edit="${c.id}">${icono('i-edit')}</button>` : ''}
             ${C.permisos.citas() && !['Cancelada', 'Atendida'].includes(c.estado) ? `<button class="ibtn dan" title="Cancelar cita" data-cancel="${c.id}" data-n="${esc(c.paciente)}">${icono('i-x')}</button>` : ''}
           </td></tr>`).join('')}</tbody></table>`
@@ -144,6 +171,7 @@ C.vista('agenda', {
       ['Fecha', (c) => c.fecha], ['Hora', (c) => hora(c.hora_inicio)], ['Paciente', (c) => c.paciente], ['Expediente', (c) => c.expediente_no],
       ['Tipo', (c) => c.tipo], ['Motivo', (c) => c.motivo], ['Médico', (c) => c.medico], ['Estado', (c) => estadoTexto(c.estado)],
     ], actuales, dia);
+    if (C.$('#recordar')) C.$('#recordar').onclick = () => C.recordatorios().catch(C.fallo);
     if (C.$('#nuevaC')) C.$('#nuevaC').onclick = () => C.formCita({ fecha: dia, alGuardar: (f) => { dia = f; recargar(); } });
 
     C.$('#alist').addEventListener('change', async (e) => {

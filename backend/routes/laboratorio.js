@@ -42,6 +42,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const o = await buscarOrden(req.params.id);
     if (!o) return res.status(404).json({ error: 'Orden no encontrada' });
+    res.locals.expedienteId = o.paciente_id;
     const [resultados] = await pool.query(
       'SELECT id, parametro, valor, unidad, rango_referencia FROM resultados_laboratorio WHERE orden_id = ? ORDER BY id', [o.id]);
     res.json({ ...o, resultados });

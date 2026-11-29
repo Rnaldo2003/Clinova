@@ -23,10 +23,13 @@ Sistema de gestión médica para clínicas y consultorios — proyecto de la cla
 | **Inicio** | Citas de hoy, sala de espera, atendidas, mensajes sin leer, stock bajo, siguiente paciente y gráficas |
 | **Pacientes** | Buscar, registrar (con expediente automático), editar y desactivar |
 | **Agenda** | Citas por día y médico, cambiar estado, agendar, reprogramar, cancelar, signos vitales y "Atender" |
-| **Expediente** | Ficha completa con alergias, consultas, recetas, citas y signos vitales |
+| **Expediente** | Ficha completa con alergias, consultas, recetas, citas, signos vitales, seguimientos, documentos, constancias, cobros y actividad |
 | **Consultas** | Atender (motivo, exploración, diagnóstico CIE-10, tratamiento y receta en una sola pantalla), ver y editar |
 | **Recetas** | Lista, nueva receta, imprimir / guardar PDF y anular |
 | **Laboratorio** | Pedir estudios, cargar resultados, revisarlos e imprimirlos. El paciente los ve cuando el médico los marca como revisados |
+| **Seguimientos** | Controles pendientes, atrasados y de hoy; se crean desde la consulta o el expediente |
+| **Cobros** | Cobrar una cita o un servicio, abonos, anular, caja del día, cuentas por cobrar y recibo imprimible |
+| **Reportes** | Citas, ausentismo, diagnósticos frecuentes, actividad por médico e ingresos (solo admin), con impresión y exportación |
 | **Mensajes** | Chat con cada paciente y registro de mensajes recibidos (MongoDB) |
 | **Inventario** | Existencias, entradas/salidas/ajustes, historial, alertas de stock bajo y vencimiento |
 | **Configuración** | Mi perfil y contraseña; usuarios del personal y bitácora (solo admin) |
@@ -46,7 +49,23 @@ Arriba: búsqueda de pacientes (**Ctrl + K**) y campana de notificaciones.
 | Ver órdenes de laboratorio | Sí | Sí | Sí | No | Sí |
 | Pedir estudios y marcarlos revisados | Sí | Sí | No | No | No |
 | Cargar resultados | Sí | No | No | No | Sí |
+| Ver seguimientos y marcarlos hechos | Sí | Sí | Sí | Sí | No |
+| Crear y editar seguimientos | Sí | Sí | Sí | No | No |
+| Cobrar y registrar pagos (anular: solo admin) | Sí | No | No | Sí | No |
+| Reportes (los ingresos: solo admin) | Sí | Sí | No | No | No |
+| Documentos del paciente | Sí | Sí | Sí | No | Solo resultados |
+| Compartir documentos con el paciente | Sí | Sí | No | No | No |
+| Emitir constancias, incapacidades y referencias | Sí | Sí | No | No | No |
+| Enviar recordatorios de citas | Sí | No | No | Sí | No |
 | Usuarios y bitácora | Sí | No | No | No | No |
+
+### Documentos, recordatorios y actividad
+
+- **Documentos:** PDF, PNG o JPG de hasta 8 MB. Se guardan en `backend/uploads/` (no se sube a git; inclúyela en tus respaldos). El paciente solo ve los marcados como **Visible**.
+- **Constancias y referencias:** se emiten desde la pestaña *Constancias* del expediente y el paciente las ve en su portal.
+- **Recordatorios:** en Agenda → *Recordatorios* se avisa por correo a quienes tienen cita (por defecto, mañana). Sin `SMTP_*` en `.env` los correos solo se muestran en la terminal y no se marcan como enviados. Para el envío automático (cada hora, de 8:00 a 18:00) pon `RECORDATORIOS_AUTO=1`.
+- **Cobros:** son control interno; el recibo no es una factura fiscal y no se guardan datos de tarjetas.
+- **Actividad:** la bitácora registra los cambios y también quién abrió un expediente, consulta, receta, resultado o documento. El admin la ve en el expediente (pestaña *Actividad*).
 
 ## Portal de pacientes
 
@@ -57,6 +76,8 @@ Paciente de prueba: `maria.lopez@correo.hn` / `123456`.
 - **Citas:** ver próximas y anteriores, **solicitar** (elige médico, día y una hora libre) y cancelar. La clínica recibe el aviso y la cita queda "Por confirmar".
 - **Mensajes:** chat con la clínica. Lo que escribe el paciente le llega al personal en Mensajes (con notificación), y las respuestas del personal le llegan aquí. El personal ve "Visto" cuando el paciente las leyó.
 - **Recetas:** sus recetas con opción de imprimir.
+- **Resultados y documentos:** laboratorio revisado, documentos compartidos, constancias y referencias.
+- **Controles pendientes:** en Inicio ve cuándo le pidió volver su médico.
 - **Perfil:** sus datos, editar contacto, cambiar contraseña y resumen de consultas.
 
 Para darle acceso a un paciente: **Expediente → "Dar acceso al portal"** (correo y contraseña inicial).
@@ -86,4 +107,4 @@ Los enlaces se guardan en MongoDB (colección `recuperaciones`) y MongoDB los bo
    ```
 5. `npm run dev` y abre **http://localhost:4000** (la API también sirve el panel y el portal).
 
-Si ya tenías la base de una versión anterior, no hace falta volver a correr el `.sql`: al arrancar, la API agrega sola las columnas nuevas.
+Si ya tenías la base de una versión anterior, no hace falta volver a correr el `.sql`: al arrancar, la API agrega sola las tablas y columnas nuevas.

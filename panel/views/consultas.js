@@ -117,6 +117,9 @@ C.vista('consultas', {
             <div class="fsec">Receta (opcional)</div>
             <div class="full" id="kitems"></div>
             ${C.campoHTML({ n: 'notas_receta', l: 'Notas de la receta', full: true })}
+            <div class="fsec">Seguimiento (opcional)</div>
+            ${C.campoHTML({ n: 'seg_dias', l: 'Volver a control', t: 'select', vacio: 'No necesita', ops: [[7, 'En 1 semana'], [15, 'En 15 días'], [30, 'En 1 mes'], [60, 'En 2 meses'], [90, 'En 3 meses'], [180, 'En 6 meses']] })}
+            ${C.campoHTML({ n: 'seg_descripcion', l: 'Qué revisar', ph: 'Ej. Presión arterial', hint: 'El paciente lo verá en su portal' })}
           </form>
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
             <a class="btn" href="#/expediente/${p.id}">Cancelar</a>
@@ -156,7 +159,8 @@ C.vista('consultas', {
       try {
         const items = leerItems();
         const k = await api('/consultas', { method: 'POST', body: { ...d, paciente_id: p.id, cita_id: cita ? cita.id : null,
-          receta: items.length ? { notas: d.notas_receta, items } : null } });
+          receta: items.length ? { notas: d.notas_receta, items } : null,
+          seguimiento: d.seg_dias ? { fecha_programada: C.enDias(Number(d.seg_dias)), descripcion: d.seg_descripcion } : null } });
         C.aviso(items.length ? 'Consulta y receta guardadas' : 'Consulta guardada');
         C.ir('consultas/ver/' + k.id);
       } catch (e) {
