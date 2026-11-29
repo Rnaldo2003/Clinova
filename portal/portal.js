@@ -156,7 +156,7 @@
 
   /* ---------------- Inicio ---------------- */
   VISTAS.inicio = async (v) => {
-    const [r, citas] = await Promise.all([contador(), api('/portal/citas')]);
+    const [r, citas, controles] = await Promise.all([contador(), api('/portal/citas'), api('/portal/seguimientos').catch(() => [])]);
     const h = new Date().getHours();
     const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
     const c = r && r.proxima_cita;
@@ -171,6 +171,10 @@
           <a class="btn sm" href="#/citas">Ver mis citas ${ic('i-chev')}</a></div>`
         : `<div class="hero"><div class="k">No tienes citas próximas</div><div class="v">¿Necesitas una consulta?</div>
           <button class="btn sm" id="hSol">${ic('i-plus')}Solicitar cita</button></div>`}
+      ${controles.length ? `<div class="card"><div class="ch"><h2>Controles pendientes</h2></div><div class="cb">
+        ${controles.map((s) => `<div class="li"><div class="tx"><b>${esc(s.descripcion || 'Control')}</b>
+          <span>${s.fecha_programada < hoyISO() ? 'Debías volver el' : 'Vuelve el'} ${fecha(s.fecha_programada)}${s.medico ? ' · ' + esc(s.medico) : ''}</span></div></div>`).join('')}
+        <a class="btn sm" href="#/citas" style="margin-top:8px">${ic('i-cal')}Pedir cita</a></div></div>` : ''}
       <div class="quick">
         <a href="#/citas"><div class="qi c-blue">${ic('i-cal')}</div>Citas próximas<b>${proximas}</b></a>
         <a href="#/mensajes"><div class="qi c-purple">${ic('i-msg')}</div>Mensajes nuevos<b>${r ? r.mensajes_sin_leer : 0}</b></a>
@@ -340,15 +344,57 @@
 
   /* ---------------- Resultados de laboratorio ---------------- */
   VISTAS.resultados = async (v) => {
-    const ordenes = await api('/portal/laboratorio');
-    v.innerHTML = `<div class="vhead"><h1>Mis resultados</h1></div>` + (ordenes.length ? ordenes.map((o) => `
+    const [ordenes, docs, certs] = await Promise.all([api('/portal/laboratorio'), api('/portal/documentos'), api('/portal/certificados')]);
+    const papeles = [
+      ...certs.constancias.map((x) => ({ t: `${x.tipo} · ${fecha(x.desde)} al ${fecha(x.hasta)}`, s: `${fecha(x.fecha)} · ${x.medico}`, attr: 'data-const', id: x.id })),
+      ...certs.referencias.map((x) => ({ t: `Referencia a ${x.especialidad_destino}`, s: `${fecha(x.fecha)} · ${x.medico}`, attr: 'data-ref', id: x.id })),
+    ];
+    v.innerHTML = `<div class="vhead"><h1>Resultados y documentos</h1></div>`
+      + (docs.length ? `<div class="card"><div class="ch"><h2>Documentos</h2></div><div class="cb">${docs.map((d) => `<div class="li"><div class="tx"><b>${esc(d.titulo)}</b><span>${esc(d.tipo)} · ${fecha(d.creado_en)}</span></div><button class="btn sm" data-doc="${d.id}">${ic('i-file')}Abrir</button></div>`).join('')}</div></div>` : '')
+      + (papeles.length ? `<div class="card"><div class="ch"><h2>Constancias y referencias</h2></div><div class="cb">${papeles.map((x) => `<div class="li"><div class="tx"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></div><button class="btn sm" ${x.attr}="${x.id}">${ic('i-print')}Ver</button></div>`).join('')}</div></div>` : '')
+      + (ordenes.length ? ordenes.map((o) => `
       <div class="card"><div class="ch"><h2>${esc(o.estudio)}</h2></div>
         <div class="cb"><p class="muted small" style="margin:0 0 6px">${o.fecha_resultado ? fecha(o.fecha_resultado) + ' · ' : ''}${esc(o.medico)}</p>
           ${o.resultados.map((r) => `<div class="med"><b>${esc(r.parametro)}:</b> ${esc(r.valor)} ${esc(r.unidad || '')}
             ${r.rango_referencia ? `<div>Referencia: ${esc(r.rango_referencia)}</div>` : ''}</div>`).join('')}</div></div>`).join('')
       + '<p class="muted small center">Para interpretar tus resultados, consulta a tu médico.</p>'
-      : `<div class="card">${vacio('Aún no tienes resultados revisados por tu médico', 'i-flask')}</div>`);
+      : `<div class="card">${vacio('Aún no tienes resultados de laboratorio revisados por tu médico', 'i-flask')}</div>`);
+    v.querySelectorAll('[data-doc]').forEach((b) => b.addEventListener('click', () => abrirDocumento(b.dataset.doc)));
+    v.querySelectorAll('[data-const]').forEach((b) => b.addEventListener('click', () => imprimirPapel(certs.constancias.find((x) => String(x.id) === b.dataset.const))));
+    v.querySelectorAll('[data-ref]').forEach((b) => b.addEventListener('click', () => imprimirPapel(certs.referencias.find((x) => String(x.id) === b.dataset.ref))));
   };
+
+  async function abrirDocumento(id) {
+    const w = window.open('', '_blank');
+    if (!w) return aviso('Permite las ventanas emergentes para ver el documento', 'bad');
+    w.document.write('<p style="font-family:sans-serif;padding:20px">Abriendo documento…</p>');
+    try {
+      const r = await fetch(`${API}/portal/documentos/${id}/archivo`, { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo abrir el documento');
+      const url = URL.createObjectURL(await r.blob());
+      w.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    } catch (e) { w.close(); aviso(e.message, 'bad'); }
+  }
+
+  // Constancia, incapacidad o referencia, lista para imprimir
+  function imprimirPapel(x) {
+    const w = window.open('', '_blank');
+    if (!w) return aviso('Permite las ventanas emergentes para imprimir', 'bad');
+    const ref = Boolean(x.especialidad_destino);
+    const titulo = ref ? `Referencia a ${x.especialidad_destino}` : x.tipo === 'Incapacidad' ? 'Constancia de incapacidad' : 'Constancia médica';
+    const logo = new URL('img/logo-clinnova.png', location.href).href;
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title>
+      <style>body{font-family:Inter,Arial,sans-serif;color:#17212c;margin:0;padding:28px 32px;font-size:14px;line-height:1.55}.top{display:flex;align-items:center;border-bottom:3px solid #0f72b8;padding-bottom:12px;gap:12px;flex-wrap:wrap}
+      .top img{height:48px}.dr{margin-left:auto;text-align:right}.pac{background:#f4f9fd;border-radius:10px;padding:12px 14px;margin:16px 0}.firma{margin-top:60px;text-align:right}.firma div{display:inline-block;border-top:1px solid #17212c;padding-top:6px;width:240px;text-align:center;font-size:12.5px}
+      .noprint{position:fixed;bottom:16px;right:16px;background:#0f72b8;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-weight:600}@media print{.noprint{display:none}}</style></head><body>
+      <button class="noprint" onclick="window.print()">Imprimir / Guardar PDF</button>
+      <div class="top"><img src="${logo}" alt="Clinnova"><div class="dr"><b>${esc(x.medico)}</b><br>${esc(x.especialidad || '')}${x.colegiatura ? '<br>Colegiación ' + esc(x.colegiatura) : ''}<br>${esc(x.clinica || '')}</div></div>
+      <h2>${esc(titulo)}</h2><div class="pac"><b>${esc(x.paciente)}</b> · ${esc(x.expediente_no || '')}<br>Fecha de emisión: ${fecha(x.fecha)}</div>
+      ${ref ? '' : `<p>Periodo: del <b>${fecha(x.desde)}</b> al <b>${fecha(x.hasta)}</b> (${x.dias} día${x.dias === 1 ? '' : 's'}).</p>`}
+      <p style="white-space:pre-wrap"><b>Motivo:</b> ${esc(x.motivo)}</p><div class="firma"><div>Firma y sello<br><b>${esc(x.medico)}</b></div></div></body></html>`);
+    w.document.close();
+  }
 
   /* ---------------- Perfil ---------------- */
   VISTAS.perfil = async (v) => {

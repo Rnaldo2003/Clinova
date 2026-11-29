@@ -26,7 +26,14 @@ HTML5 + CSS3 + JavaScript puro (sin build ni dependencias), como **SPA con naveg
 7. **Perfil** — datos del médico, ajustes y cerrar sesión.
 8. **Navegación** — barra inferior de 5 pestañas, botón atrás y rutas protegidas (sin sesión redirige al login).
 
-Los datos de la demo son los mismos de `clinnova.sql`.
+Con la API corriendo, la app muestra los datos reales de la base y además permite:
+
+- Agendar citas y cambiar su estado, y registrar una nota de consulta.
+- Ver notificaciones y los **seguimientos pendientes**, y marcarlos como hechos.
+- Llamar al paciente, cambiar la contraseña y usar el modo oscuro.
+- Mostrar solo las acciones que permite el rol de quien inició sesión.
+
+En modo demo los datos son los mismos de `clinnova.sql`.
 
 ## 4. Justificación del diseño
 
@@ -44,11 +51,11 @@ Los datos de la demo son los mismos de `clinnova.sql`.
 
 ## 6. Cómo probarlo
 
-- **Rápido:** abrir `app-movil/index.html` en el navegador (en pantalla grande se ve dentro de un marco de teléfono; en F12 → modo móvil se ve completo). Contraseña: cualquiera (modo demo).
+- **Rápido:** abrir `app-movil/index.html` en el navegador (en pantalla grande se ve dentro de un marco de teléfono; en F12 → modo móvil se ve completo). Sin servidor, cualquier contraseña entra en modo demo.
 - **Con backend real:** seguir el README principal (MySQL + MongoDB + `npm run dev`) y entrar con un usuario creado con `npm run crear-usuario`.
 
 ## 7. Próximos pasos
 
 - **Pasar la app a Flutter**, como se definió en el Avance 1. Este frontend funciona como prototipo navegable: las pantallas, los colores y el flujo ya están validados, y se trasladan directamente a widgets de Flutter.
-- Conectar agenda, pacientes y mensajes a los endpoints reales (`/api/citas`, `/api/pacientes`, `/api/mensajes`).
-- Notificaciones push y modo oscuro.
+- Notificaciones push.
+- Probar en teléfonos reales.

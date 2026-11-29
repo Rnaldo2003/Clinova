@@ -82,17 +82,43 @@ C.vista('expediente', {
       return pintar('');
     }
 
-    const [p, h, lab] = await Promise.all([api('/pacientes/' + id), api(`/pacientes/${id}/historial`),
-      C.permisos.labVer() ? api('/laboratorio?paciente_id=' + encodeURIComponent(id)) : []]);
+    const pid = encodeURIComponent(id);
+    const si = (permiso, ruta, vacioDe) => (C.permisos[permiso]() ? api(ruta) : vacioDe);
+    const [p, h, lab, segs, docs, certs, cobros] = await Promise.all([api('/pacientes/' + id), api(`/pacientes/${id}/historial`),
+      si('labVer', '/laboratorio?paciente_id=' + pid, []),
+      si('segVer', '/seguimientos?paciente_id=' + pid, []),
+      si('docs', '/documentos?paciente_id=' + pid, []),
+      si('clinicoVer', '/certificados?paciente_id=' + pid, { constancias: [], referencias: [] }),
+      si('cobros', '/pagos?paciente_id=' + pid, [])]);
     const nombre = p.nombres + ' ' + p.apellidos;
     const SEXO = { M: 'Masculino', F: 'Femenino', O: 'Otro' };
     const sv = h.signos[0];
     const verClinico = C.permisos.clinicoVer();
-    let pestana = verClinico ? 'consultas' : 'citas';
+    // Si venimos de recargar (subir un archivo, cobrar…), se vuelve a la misma pestaña
+    let pestana = C.pestanaExpediente && C.pestanaExpediente.id === id ? C.pestanaExpediente.t : verClinico ? 'consultas' : 'citas';
+    const alCambiar = () => { C.pestanaExpediente = { id, t: pestana }; C.recargar(); };
+
+    // Quién abrió o cambió este expediente (solo administración)
+    const actividad = async (box) => {
+      box.innerHTML = C.cargando();
+      try {
+        const [regs, us] = await Promise.all([api('/bitacora?limite=100&expediente_id=' + pid), api('/usuarios')]);
+        const nom = Object.fromEntries(us.map((u) => [u.id, u.nombres + ' ' + u.apellidos]));
+        box.innerHTML = regs.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Sobre</th><th>Resultado</th></tr></thead><tbody>
+          ${regs.map((r) => `<tr><td style="white-space:nowrap">${fechaHora(r.fecha)}</td>
+            <td>${r.usuario_id ? esc(nom[r.usuario_id] || 'Usuario #' + r.usuario_id) : r.paciente_id ? 'El paciente (portal)' : 'Sin sesión'}</td>
+            <td>${C.accionBitacora(r)}</td><td>${esc(C.queBitacora(r))}</td>
+            <td>${r.status < 400 ? '<span class="badge b-green">Correcto</span>' : `<span class="badge b-red">Rechazado (${r.status})</span>`}</td></tr>`).join('')}</tbody></table></div>`
+          : vacio('Sin actividad registrada', '', 'i-list');
+      } catch (e) { box.innerHTML = vacio('Bitácora no disponible', e.status === 503 ? 'MongoDB no está corriendo.' : e.message, 'i-list'); }
+    };
 
     const pintarPestana = () => {
       C.$$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === pestana));
-      const box = C.$('#tab');
+      C.pestanaExpediente = { id, t: pestana };
+      // Un contenedor nuevo en cada cambio: así los avisos de clic no se acumulan
+      const box = document.createElement('div');
+      C.$('#tab').replaceChildren(box);
       if (pestana === 'consultas') {
         box.innerHTML = h.consultas.length ? `<div class="tl">${h.consultas.map((c) => `
           <div class="tli"><div class="d">${fechaHora(c.fecha)} · ${esc(c.medico)}</div>
@@ -118,6 +144,23 @@ C.vista('expediente', {
         box.innerHTML = h.citas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Hora</th><th>Tipo</th><th>Médico</th><th>Estado</th></tr></thead><tbody>
           ${h.citas.map((c) => `<tr><td>${fecha(c.fecha)}</td><td>${hora(c.hora_inicio)}</td><td>${esc(c.tipo)}${c.motivo ? `<div class="sub">${esc(c.motivo)}</div>` : ''}</td><td class="sub">${esc(c.medico)}</td><td>${badgeEstado(c.estado)}</td></tr>`).join('')}
           </tbody></table></div>` : vacio('Sin citas', '', 'i-cal');
+      } else if (pestana === 'seguimientos') {
+        box.innerHTML = (C.permisos.segCrear() ? `<div class="toolbar"><button class="btn sm pri" data-nuevoseg>${icono('i-plus')}Nuevo seguimiento</button></div>` : '')
+          + (segs.length ? `<div class="tbl-wrap">${C.tablaSeguimientos(segs, { conPaciente: false })}</div>` : vacio('Sin seguimientos', '', 'i-follow'));
+        const n = box.querySelector('[data-nuevoseg]');
+        if (n) n.addEventListener('click', () => C.formSeguimiento({ paciente: { id: p.id, nombre }, alGuardar: alCambiar }));
+        C.accionesSeguimientos(box, () => segs, alCambiar);
+      } else if (pestana === 'documentos') {
+        C.pestanaDocumentos(box, docs, p.id, alCambiar);
+      } else if (pestana === 'certificados') {
+        C.pestanaCertificados(box, certs, p.id, alCambiar);
+      } else if (pestana === 'cobros') {
+        box.innerHTML = `<div class="toolbar"><button class="btn sm pri" data-nuevocobro>${icono('i-plus')}Nuevo cobro</button></div>`
+          + (cobros.length ? `<div class="tbl-wrap">${C.tablaCobros(cobros, { conPaciente: false })}</div>` : vacio('Sin cobros', '', 'i-coins'));
+        box.querySelector('[data-nuevocobro]').addEventListener('click', () => C.formCobro({ paciente: { id: p.id, nombre }, alGuardar: alCambiar }));
+        box.addEventListener('click', (e) => { const t = e.target.closest('[data-cobro]'); if (t) C.verCobro(t.dataset.cobro, alCambiar).catch(C.fallo); });
+      } else if (pestana === 'actividad') {
+        actividad(box);
       } else {
         box.innerHTML = h.signos.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Presión</th><th>FC</th><th>Temp.</th><th>SpO₂</th><th>Peso</th><th>Talla</th></tr></thead><tbody>
           ${h.signos.map((s) => `<tr><td>${fechaHora(s.creado_en)}</td><td>${s.presion_sistolica ? `${s.presion_sistolica}/${s.presion_diastolica ?? '—'}` : '—'}</td>
@@ -140,6 +183,7 @@ C.vista('expediente', {
             ${C.permisos.signos() ? `<button class="btn" id="bSignos">${icono('i-heart')}Signos</button>` : ''}
             ${C.permisos.labOrdenar() ? `<a class="btn" href="#/laboratorio/nueva/${p.id}">${icono('i-flask')}Laboratorio</a>` : ''}
             ${C.permisos.citas() ? `<a class="btn" href="#/agenda/nueva/${p.id}">${icono('i-cal')}Cita</a>` : ''}
+            ${C.permisos.cobros() ? `<a class="btn" href="#/cobros/nuevo/${p.id}">${icono('i-coins')}Cobrar</a>` : ''}
             ${C.permisos.mensajes() ? `<a class="btn" href="#/mensajes/${p.id}">${icono('i-msg')}Mensaje</a>` : ''}
             ${C.permisos.portal() ? `<button class="btn" id="bPortal" title="Acceso del paciente al portal">${icono('i-lock')}${p.portal_activo ? 'Portal activo' : 'Dar acceso al portal'}</button>` : ''}
             ${C.permisos.pacientesEditar() ? `<button class="ibtn" id="bEdit" title="Editar datos">${icono('i-edit')}</button>` : ''}
@@ -164,12 +208,18 @@ C.vista('expediente', {
           ${C.permisos.labVer() ? `<button data-t="laboratorio">Laboratorio <span class="n">${lab.length}</span></button>` : ''}
           <button data-t="citas">Citas <span class="n">${h.citas.length}</span></button>
           ${verClinico ? `<button data-t="signos">Signos vitales <span class="n">${h.signos.length}</span></button>` : ''}
+          ${C.permisos.segVer() ? `<button data-t="seguimientos">Seguimientos <span class="n">${segs.filter((s) => s.estado === 'Pendiente').length}</span></button>` : ''}
+          ${C.permisos.docs() ? `<button data-t="documentos">Documentos <span class="n">${docs.length}</span></button>` : ''}
+          ${verClinico ? `<button data-t="certificados">Constancias <span class="n">${certs.constancias.length + certs.referencias.length}</span></button>` : ''}
+          ${C.permisos.cobros() ? `<button data-t="cobros">Cobros <span class="n">${cobros.length}</span></button>` : ''}
+          ${C.permisos.admin() ? '<button data-t="actividad">Actividad</button>' : ''}
         </div>
         <div id="tab"></div>
       </div>`;
 
     C.$('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { pestana = b.dataset.t; pintarPestana(); } });
     C.$('#tab').addEventListener('click', (e) => { const b = e.target.closest('[data-print]'); if (b) C.imprimirReceta(b.dataset.print); });
+    if (!C.$(`.tabs [data-t="${pestana}"]`)) pestana = 'citas';
     const be = C.$('#bEdit'); if (be) be.addEventListener('click', () => C.formPaciente(p, C.recargar));
     const bp = C.$('#bPortal'); if (bp) bp.addEventListener('click', () => C.formPortal(p, C.recargar));
     const bs = C.$('#bSignos');

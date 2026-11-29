@@ -134,6 +134,7 @@ CREATE TABLE citas (
                               NOT NULL DEFAULT 'Pendiente',
   motivo        VARCHAR(200),
   notas         VARCHAR(255),
+  recordatorio_enviado DATETIME NULL,              -- cuándo se avisó al paciente
   creado_en     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_cita_clinica  FOREIGN KEY (clinica_id)  REFERENCES clinicas(id),
   CONSTRAINT fk_cita_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
@@ -267,6 +268,8 @@ CREATE TABLE documentos (
   tipo          ENUM('Receta','Orden','Resultado','Incapacidad','Referencia','Otro') NOT NULL DEFAULT 'Otro',
   titulo        VARCHAR(160),
   archivo_url   VARCHAR(255),
+  mime          VARCHAR(60),
+  visible_paciente TINYINT(1) NOT NULL DEFAULT 0,  -- 1 = se ve en el portal
   creado_en     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_doc_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
   CONSTRAINT fk_doc_usuario  FOREIGN KEY (subido_por)  REFERENCES usuarios(id)
@@ -298,13 +301,40 @@ CREATE TABLE pagos (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   paciente_id   INT           NOT NULL,
   cita_id       INT,
+  concepto      VARCHAR(160),
   monto_total   DECIMAL(10,2) NOT NULL DEFAULT 0,
   monto_pagado  DECIMAL(10,2) NOT NULL DEFAULT 0,
   metodo        ENUM('Efectivo','Tarjeta','Transferencia','Otro') DEFAULT 'Efectivo',
-  estado        ENUM('Pendiente','Parcial','Pagado','Vencido') NOT NULL DEFAULT 'Pendiente',
+  estado        ENUM('Pendiente','Parcial','Pagado','Vencido','Anulado') NOT NULL DEFAULT 'Pendiente',
   fecha         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_pago_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
   CONSTRAINT fk_pago_cita     FOREIGN KEY (cita_id)     REFERENCES citas(id)
+) ENGINE=InnoDB;
+
+-- Cada abono (pago parcial o total) de un cobro
+CREATE TABLE pago_abonos (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  pago_id     INT           NOT NULL,
+  monto       DECIMAL(10,2) NOT NULL,
+  metodo      ENUM('Efectivo','Tarjeta','Transferencia','Otro') NOT NULL DEFAULT 'Efectivo',
+  recibido_por INT,
+  fecha       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_abono_pago FOREIGN KEY (pago_id) REFERENCES pagos(id) ON DELETE CASCADE,
+  CONSTRAINT fk_abono_usr  FOREIGN KEY (recibido_por) REFERENCES usuarios(id)
+) ENGINE=InnoDB;
+
+-- Constancias e incapacidades emitidas por el médico
+CREATE TABLE constancias (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  paciente_id INT           NOT NULL,
+  medico_id   INT           NOT NULL,
+  tipo        ENUM('Constancia','Incapacidad') NOT NULL DEFAULT 'Constancia',
+  desde       DATE          NOT NULL,
+  hasta       DATE          NOT NULL,
+  motivo      VARCHAR(500)  NOT NULL,
+  fecha       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_const_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
+  CONSTRAINT fk_const_medico   FOREIGN KEY (medico_id)   REFERENCES usuarios(id)
 ) ENGINE=InnoDB;
 
 -- ============================================================

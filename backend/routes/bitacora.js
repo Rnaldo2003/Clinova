@@ -2,10 +2,11 @@
 const router = require('express').Router();
 const Bitacora = require('../models/Bitacora');
 
-// ?usuario_id=  ?metodo=POST  ?desde=AAAA-MM-DD  ?hasta=AAAA-MM-DD  ?limite=N (máx. 500)
+// ?expediente_id=  ?usuario_id=  ?metodo=POST  ?desde=AAAA-MM-DD  ?hasta=AAAA-MM-DD  ?limite=N (máx. 500)
 router.get('/', async (req, res, next) => {
   try {
     const filtro = {};
+    if (req.query.expediente_id) filtro.expediente_id = Number(req.query.expediente_id) || -1;
     if (req.query.usuario_id) filtro.usuario_id = Number(req.query.usuario_id);
     if (req.query.metodo) filtro.metodo = String(req.query.metodo).toUpperCase();
     if (req.query.desde || req.query.hasta) {

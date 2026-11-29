@@ -12,6 +12,16 @@ const PERMISOS = {
   labVer:           [...ADMIN, 'medico', 'enfermeria', 'laboratorio'],
   labOrdenar:       [...ADMIN, 'medico'],                              // pedir estudios y marcar resultados como revisados
   labResultados:    [...ADMIN, 'laboratorio'],                         // cargar resultados
+  segVer:           [...ADMIN, 'medico', 'enfermeria', 'recepcion'],   // ver seguimientos y marcarlos hechos
+  segCrear:         [...ADMIN, 'medico', 'enfermeria'],
+  cobros:           [...ADMIN, 'recepcion'],                           // cobrar y registrar pagos
+  cobrosAnular:     [...ADMIN],
+  reportes:         [...ADMIN, 'medico'],
+  ingresos:         [...ADMIN],                                        // ver el dinero en los reportes
+  docs:             [...ADMIN, 'medico', 'enfermeria', 'laboratorio'], // laboratorio solo los de tipo Resultado
+  docsCompartir:    [...ADMIN, 'medico'],                              // mostrar un documento al paciente
+  certEmitir:       [...ADMIN, 'medico'],                              // constancias, incapacidades y referencias
+  recordatorios:    [...ADMIN, 'recepcion'],
 };
 
 const puede = (usuario, permiso) => Boolean(usuario) && PERMISOS[permiso].includes(usuario.rol);

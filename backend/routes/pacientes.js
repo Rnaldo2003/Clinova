@@ -75,6 +75,7 @@ router.get('/:id/historial', async (req, res, next) => {
     const id = req.params.id;
     const [[p]] = await pool.query('SELECT id FROM pacientes WHERE id = ?', [id]);
     if (!p) return res.status(404).json({ error: 'Paciente no encontrado' });
+    res.locals.expedienteId = p.id;
     const [consultas] = await pool.query(
       `SELECT c.id, c.fecha, c.motivo, c.diagnostico, c.cie10, c.tratamiento, c.indicaciones,
               CONCAT(u.nombres,' ',u.apellidos) AS medico

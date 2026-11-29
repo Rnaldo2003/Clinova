@@ -134,6 +134,8 @@ function ponerPaciente(p) {
 }
 const aBurbuja = (m) => ({ d: m.autor.tipo === 'usuario' ? 'out' : 'in', t: esc(m.texto) });
 
+let SEGUIMIENTOS = []; // controles atrasados o de hoy (solo con la API)
+
 async function cargarDatos(ruta, arg) {
   if (!yo) {
     yo = await api('/auth/me');
@@ -147,12 +149,14 @@ async function cargarDatos(ruta, arg) {
   const dia = ['agenda', 'cita', 'nuevacita'].includes(ruta) ? diaSel : isoDia(new Date());
   if (ruta === 'nuevacita') MEDICOS = (await api('/catalogos')).medicos;
   const filtroMedico = yo.rol === 'medico' ? '&medico_id=' + yo.id : '';
-  const [pacientes, citas, convs, notis] = await Promise.all([
+  const [pacientes, citas, convs, notis, controles] = await Promise.all([
     api('/pacientes'),
     api(`/citas?fecha=${dia}${filtroMedico}`),
     api('/mensajes').catch(() => []), // sin MongoDB no hay mensajes, pero lo demás funciona
     api('/notificaciones?limite=30').catch(() => []),
+    api('/seguimientos?vencidos=1').catch(() => []), // laboratorio no tiene acceso
   ]);
+  SEGUIMIENTOS = controles.map((s) => ({ id: s.id, pac: s.paciente_id, nombre: esc(s.paciente), texto: esc(s.descripcion || 'Control'), fecha: s.fecha_programada }));
   NOTIS = notis.map((n) => {
     const d = n.datos || {}, pid = Number(d.paciente_id);
     return { titulo: esc(n.titulo), texto: esc(n.descripcion || ''), leida: n.leida,
@@ -242,6 +246,8 @@ V.inicio = () => {
       <button class="btn sm ghost" data-llamar="${p.id}">${ic('phone')} Llamar</button>
     </div>
   </div>` : '<div class="empty">No quedan pacientes pendientes hoy</div>'}
+  ${real() && SEGUIMIENTOS.length ? `<h2 class="sec">Seguimientos por atender</h2>
+  <div class="card">${SEGUIMIENTOS.slice(0, 6).map((s) => `<div class="hist"><i class="dot"></i><div style="flex:1"><a href="#/paciente/${s.pac}" style="color:inherit;text-decoration:none"><b>${s.nombre}</b><br>${s.texto} <small>· ${s.fecha.split('-').reverse().join('/')}</small></a></div><button class="btn sm ghost" data-seg="${s.id}">${ic('check')} Hecho</button></div>`).join('')}</div>` : ''}
   <h2 class="sec">Agenda de hoy <a href="#/agenda">Ver todo</a></h2>
   ${CITAS.slice(0, 4).map(filaCita).join('') || '<div class="empty">No hay citas para hoy</div>'}
   </div>${tabbar('inicio')}`;
@@ -545,6 +551,11 @@ async function render() {
   const vista = V[ruta] || V.inicio;
   $('#app').innerHTML = vista(arg);
   if (E[ruta]) E[ruta](arg);
+  document.querySelectorAll('[data-seg]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/seguimientos/${b.dataset.seg}/estado`, { method: 'PATCH', body: { estado: 'Completado' } }); toast('Seguimiento hecho', 'check'); render(); }
+    catch (err) { b.disabled = false; toast(err.message); }
+  }));
   document.querySelectorAll('[data-llamar]').forEach((b) => (b.onclick = async () => {
     let p = pac(b.dataset.llamar);
     if (real() && !/\d/.test(p.tel)) {

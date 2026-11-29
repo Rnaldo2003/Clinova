@@ -3,12 +3,13 @@ C.vista('inicio', {
   titulo: 'Inicio',
   async render(el) {
     const { api, esc, icono, avatar, hora, hace, vacio, badgeEstado, yo, fechaLarga, hoyISO } = C;
-    const [res, agenda, semana, tipos, convs] = await Promise.all([
+    const [res, agenda, semana, tipos, convs, controles] = await Promise.all([
       api('/dashboard/resumen'),
       api('/dashboard/agenda-hoy'),
       api('/dashboard/semana'),
       api('/dashboard/tipos-consulta'),
       C.permisos.mensajes() ? api('/mensajes').catch(() => null) : null,
+      C.permisos.segVer() ? api('/seguimientos?vencidos=1').catch(() => []) : [],
     ]);
 
     const h = new Date().getHours();
@@ -84,6 +85,11 @@ C.vista('inicio', {
               </div>
             </div>
           </div>` : ''}
+
+          ${controles.length ? `<div class="card">
+            <div class="ch"><h3>${icono('i-follow')}Seguimientos por atender (${controles.length})</h3><a class="link" href="#/seguimientos">Ver todos ${icono('i-chev')}</a></div>
+            <div class="cb">${controles.slice(0, 4).map((s) => `<a class="appt" href="#/expediente/${s.paciente_id}" style="text-decoration:none;color:inherit">
+              ${avatar(s.paciente)}<div class="who"><b>${esc(s.paciente)}</b><span>${esc(s.descripcion || '')}</span></div>${C.badgeSeg(s)}</a>`).join('')}</div></div>` : ''}
 
           <div class="card" ${C.permisos.mensajes() ? '' : 'hidden'}>
             <div class="ch"><h3>${icono('i-msg')}Mensajes recientes</h3><a class="link" href="#/mensajes">Ver todos ${icono('i-chev')}</a></div>

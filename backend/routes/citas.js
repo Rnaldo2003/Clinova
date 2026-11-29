@@ -33,7 +33,7 @@ router.get('/', async (req, res, next) => {
     const filtro = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
     const [rows] = await pool.query(
-      `SELECT c.id, DATE_FORMAT(c.fecha, '%Y-%m-%d') AS fecha, c.hora_inicio, c.hora_fin, c.tipo, c.estado, c.motivo,
+      `SELECT c.id, DATE_FORMAT(c.fecha, '%Y-%m-%d') AS fecha, c.hora_inicio, c.hora_fin, c.tipo, c.estado, c.motivo, c.servicio_id,
               c.medico_id, p.expediente_no, p.id AS paciente_id, CONCAT(p.nombres,' ',p.apellidos) AS paciente,
               TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) AS edad,
               CONCAT(u.nombres,' ',u.apellidos) AS medico
@@ -75,9 +75,12 @@ router.put('/:id', async (req, res, next) => {
     const choque = await buscarChoque(b, req.params.id);
     if (choque) return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
     const [r] = await pool.query(
-      `UPDATE citas SET paciente_id=?, medico_id=?, servicio_id=?, fecha=?, hora_inicio=?, hora_fin=?, tipo=?, motivo=?, notas=?
+      // Si cambia el día, la hora o el paciente, hay que volver a avisar (va primero: aún compara con los datos viejos)
+      `UPDATE citas SET recordatorio_enviado = IF(fecha = ? AND hora_inicio = CAST(? AS TIME) AND paciente_id = ?, recordatorio_enviado, NULL),
+          paciente_id=?, medico_id=?, servicio_id=?, fecha=?, hora_inicio=?, hora_fin=?, tipo=?, motivo=?, notas=?
         WHERE id=?`,
-      [b.paciente_id, b.medico_id, b.servicio_id || null, b.fecha, b.hora_inicio, b.hora_fin || null,
+      [b.fecha, b.hora_inicio, b.paciente_id,
+       b.paciente_id, b.medico_id, b.servicio_id || null, b.fecha, b.hora_inicio, b.hora_fin || null,
        b.tipo || 'Consulta general', b.motivo || null, b.notas || null, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Cita no encontrada' });
     res.json({ mensaje: 'Cita actualizada' });

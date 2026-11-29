@@ -145,6 +145,7 @@ C.vista('laboratorio', {
       <div class="vhead"><a class="btn sm ghost" href="#/laboratorio">${icono('i-left')}Laboratorio</a>
         <div class="acts">
           ${C.permisos.clinico() || C.yo.rol === 'enfermeria' ? `<a class="btn" href="#/expediente/${o.paciente_id}">${icono('i-file')}Expediente</a>` : ''}
+          ${C.permisos.docs() ? `<button class="btn" id="ladj">${icono('i-doc')}Adjuntar archivo</button>` : ''}
           <button class="btn" id="limp">${icono('i-print')}Imprimir</button>
           ${ordenar && ['Solicitada', 'En proceso'].includes(o.estado) ? `<button class="btn dan" data-estado="Cancelada">Cancelar orden</button>` : ''}
           ${C.permisos.labResultados() && o.estado === 'Solicitada' ? `<button class="btn" data-estado="En proceso">${icono('i-flask')}Empezar</button>` : ''}
@@ -164,6 +165,8 @@ C.vista('laboratorio', {
         : `<div class="card"><div class="ch"><h3>${icono('i-flask')}Resultados</h3></div>${tabla}</div>`}`;
 
     C.$('#limp').onclick = () => C.imprimirLab(o.id);
+    // El archivo queda en los documentos del paciente
+    if (C.$('#ladj')) C.$('#ladj').onclick = () => C.formDocumento(o.paciente_id);
     C.$$('[data-estado]', el).forEach((b) => b.addEventListener('click', async () => {
       const e = b.dataset.estado;
       if (e === 'Cancelada' && !(await C.confirmar('¿Cancelar esta orden de laboratorio?', { si: 'Cancelar orden', peligro: true }))) return;

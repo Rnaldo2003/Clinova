@@ -27,18 +27,20 @@ const C = (() => {
   }
 
   /* ---------------- API ---------------- */
-  async function api(ruta, { method = 'GET', body } = {}) {
+  // archivo: se envía tal cual (subidas). comoArchivo: la respuesta es un archivo, no JSON
+  async function api(ruta, { method = 'GET', body, archivo, comoArchivo } = {}) {
     let r;
     try {
       r = await fetch(API + ruta, {
         method,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { 'Content-Type': archivo ? 'application/octet-stream' : 'application/json', Authorization: 'Bearer ' + TOKEN },
+        body: archivo || (body === undefined ? undefined : JSON.stringify(body)),
       });
     } catch (_) {
       throw new Error('No se pudo conectar con el servidor. ¿Está corriendo la API?');
     }
     if (r.status === 401) { salir(); throw new Error('Tu sesión venció'); }
+    if (comoArchivo && r.ok) return r.blob();
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       const e = new Error(data.error || 'Error ' + r.status);
@@ -67,6 +69,16 @@ const C = (() => {
     labVer: rolEn('medico', 'enfermeria', 'laboratorio'),
     labOrdenar: rolEn('medico'),
     labResultados: rolEn('laboratorio'),
+    segVer: rolEn('medico', 'enfermeria', 'recepcion'),
+    segCrear: rolEn('medico', 'enfermeria'),
+    cobros: rolEn('recepcion'),
+    cobrosAnular: rolEn(),
+    reportes: rolEn('medico'),
+    ingresos: rolEn(),
+    docs: rolEn('medico', 'enfermeria', 'laboratorio'),
+    docsCompartir: rolEn('medico'),
+    certEmitir: rolEn('medico'),
+    recordatorios: rolEn('recepcion'),
   };
 
   let _catalogos = null;
@@ -360,6 +372,7 @@ const C = (() => {
     if (n.tipo === 'Inventario') return '#/inventario';
     if (d.orden_id) return `#/laboratorio/ver/${d.orden_id}`;
     if (n.tipo === 'Cita') return '#/agenda';
+    if (n.tipo === 'Seguimiento') return '#/seguimientos';
     if (d.paciente_id) return `#/expediente/${d.paciente_id}`;
     return '';
   }
