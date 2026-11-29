@@ -79,6 +79,7 @@ C.formReceta = function ({ paciente, consultaId, alGuardar } = {}) {
 };
 
 C.vista('recetas', {
+  permiso: 'clinicoVer',
   titulo: 'Recetas',
   async render(el, params) {
     const { api, esc, icono, avatar, vacio, fechaHora } = C;

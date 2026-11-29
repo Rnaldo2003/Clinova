@@ -6,11 +6,12 @@ C.vista('inventario', {
     let soloBajo = params[0] === 'bajo';
     let tipo = '';
     let lista = [];
+    let visibles = [];
 
     el.innerHTML = `
       <div class="vhead"><div><h1>Inventario</h1><p id="icount">Medicamentos, material e insumos</p></div>
-        <div class="acts"><button class="btn pri" id="nuevoI">${icono('i-plus')}Nuevo artículo</button></div></div>
-      <section class="stats" style="grid-template-columns:repeat(3,1fr)" id="istats"></section>
+        <div class="acts">${C.permisos.admin() ? `<button class="btn" id="expI">${icono('i-download')}Exportar</button>` : ''}${C.permisos.inventario() ? `<button class="btn pri" id="nuevoI">${icono('i-plus')}Nuevo artículo</button>` : ''}</div></div>
+      <section class="stats s3" id="istats"></section>
       <div class="card">
         <div class="toolbar">
           <div class="sbox grow">${icono('i-search')}<input class="inp" id="iq" placeholder="Buscar artículo o proveedor"></div>
@@ -29,6 +30,7 @@ C.vista('inventario', {
       const q = C.$('#iq').value.trim().toLowerCase();
       const filas = lista.filter((a) => (!tipo || a.tipo === tipo) && (!soloBajo || a.existencia <= a.stock_minimo)
         && (!q || a.nombre.toLowerCase().includes(q) || (a.proveedor || '').toLowerCase().includes(q)));
+      visibles = filas;
       const bajos = lista.filter((a) => a.existencia <= a.stock_minimo).length;
       const porVencer = lista.filter((a) => { const d = diasPara(a.vencimiento); return d !== null && d <= 60; }).length;
       C.$('#icount').textContent = `${lista.length} artículos registrados`;
@@ -52,9 +54,9 @@ C.vista('inventario', {
             <td>${venc}</td>
             <td class="sub">${esc(a.proveedor || '—')}</td>
             <td class="acts">
-              <button class="btn sm" data-mov="${a.id}">${icono('i-swap')}Movimiento</button>
+              ${C.permisos.inventario() ? `<button class="btn sm" data-mov="${a.id}">${icono('i-swap')}Movimiento</button>` : ''}
               <button class="ibtn" title="Historial" data-hist="${a.id}">${icono('i-list')}</button>
-              <button class="ibtn" title="Editar" data-edit="${a.id}">${icono('i-edit')}</button>
+              ${C.permisos.inventario() ? `<button class="ibtn" title="Editar" data-edit="${a.id}">${icono('i-edit')}</button>` : ''}
               ${C.permisos.admin() ? `<button class="ibtn dan" title="Eliminar" data-del="${a.id}">${icono('i-trash')}</button>` : ''}
             </td></tr>`;
         }).join('')}</tbody></table>` : vacio(soloBajo ? 'Ningún artículo con stock bajo' : 'Sin artículos', '', 'i-box');
@@ -85,7 +87,11 @@ C.vista('inventario', {
       });
     }
 
-    C.$('#nuevoI').addEventListener('click', () => formArticulo());
+    C.$('#expI')?.addEventListener('click', () => C.exportarCSV('inventario', [
+      ['Artículo', (a) => a.nombre], ['Tipo', (a) => a.tipo], ['Existencia', (a) => a.existencia], ['Mínimo', (a) => a.stock_minimo],
+      ['Lote', (a) => a.lote], ['Vencimiento', (a) => String(a.vencimiento || '').slice(0, 10)], ['Proveedor', (a) => a.proveedor],
+    ], visibles));
+    C.$('#nuevoI')?.addEventListener('click', () => formArticulo());
     C.$('#iq').addEventListener('input', pintar);
     C.$('#ibajo').addEventListener('change', (e) => { soloBajo = e.target.checked; pintar(); });
     C.$('#istats').addEventListener('click', (e) => { if (e.target.closest('[data-f=bajo]')) { soloBajo = true; C.$('#ibajo').checked = true; pintar(); } });

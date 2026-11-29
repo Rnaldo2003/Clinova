@@ -12,7 +12,7 @@ Sistema de gestión médica para clínicas y consultorios — proyecto de la cla
 | `clinnova.sql` | Script de la base de datos MySQL `clinnova` (tablas + datos de ejemplo) |
 | `backend/` | API REST en Node.js + Express + MySQL + MongoDB — ver [backend/README.md](backend/README.md) |
 | `Sistema_para_Doctores.docx` | Documento de presentación del producto |
-| `app-movil/` | Frontend de la app móvil (prototipo navegable HTML/CSS/JS) — abrir `app-movil/index.html` |
+| `app-movil/` | App móvil del personal (HTML/CSS/JS) — con la API corriendo muestra datos reales (http://localhost:4000/app-movil/index.html); sin servidor entra en modo demo |
 | `mockups/` | Mockups de las pantallas de la app móvil |
 | `ENTREGA_AVANCE_2.md` | Documentación del Avance 2 (frontend y mockups) |
 
@@ -26,12 +26,27 @@ Sistema de gestión médica para clínicas y consultorios — proyecto de la cla
 | **Expediente** | Ficha completa con alergias, consultas, recetas, citas y signos vitales |
 | **Consultas** | Atender (motivo, exploración, diagnóstico CIE-10, tratamiento y receta en una sola pantalla), ver y editar |
 | **Recetas** | Lista, nueva receta, imprimir / guardar PDF y anular |
+| **Laboratorio** | Pedir estudios, cargar resultados, revisarlos e imprimirlos. El paciente los ve cuando el médico los marca como revisados |
 | **Mensajes** | Chat con cada paciente y registro de mensajes recibidos (MongoDB) |
 | **Inventario** | Existencias, entradas/salidas/ajustes, historial, alertas de stock bajo y vencimiento |
 | **Configuración** | Mi perfil y contraseña; usuarios del personal y bitácora (solo admin) |
 
 Arriba: búsqueda de pacientes (**Ctrl + K**) y campana de notificaciones.
-Cada rol ve lo suyo: consultas y recetas solo médicos y admin; signos vitales también enfermería; usuarios y bitácora solo admin.
+### Permisos por rol
+
+| Acción | Admin | Médico | Enfermería | Recepción | Laboratorio |
+|---|---|---|---|---|---|
+| Ver consultas, recetas, signos y antecedentes | Sí | Sí | Sí | No | No |
+| Crear consultas y recetas | Sí | Sí | No | No | No |
+| Registrar y editar pacientes | Sí | Sí | Sí | Sí | No |
+| Desactivar pacientes y exportar listas | Sí | No | No | No | No |
+| Agendar y cambiar citas | Sí | Sí | Sí | Sí | No |
+| Mensajes con pacientes | Sí | Sí | Sí | Sí | No |
+| Modificar inventario (eliminar: solo admin) | Sí | No | Sí | No | No |
+| Ver órdenes de laboratorio | Sí | Sí | Sí | No | Sí |
+| Pedir estudios y marcarlos revisados | Sí | Sí | No | No | No |
+| Cargar resultados | Sí | No | No | No | Sí |
+| Usuarios y bitácora | Sí | No | No | No | No |
 
 ## Portal de pacientes
 
@@ -65,6 +80,8 @@ Los enlaces se guardan en MongoDB (colección `recuperaciones`) y MongoDB los bo
    npm run crear-usuario -- admin@clinnova.hn 123456 admin
    npm run crear-usuario -- carlos.lopez@clinnova.hn 123456 medico
    npm run crear-usuario -- laura.mejia@clinnova.hn 123456 enfermeria
+   npm run crear-usuario -- recepcion@clinnova.hn 123456 recepcion Rosa Paz
+   npm run crear-usuario -- laboratorio@clinnova.hn 123456 laboratorio Mario Funes
    npm run seed-mongo
    ```
 5. `npm run dev` y abre **http://localhost:4000** (la API también sirve el panel y el portal).

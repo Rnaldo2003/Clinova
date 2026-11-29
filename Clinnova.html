@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <title>Clinnova · Panel</title>
-<link rel="icon" href="img/logo-clinnova.png">
+<link rel="icon" type="image/svg+xml" href="img/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -272,6 +272,7 @@ button{font-family:inherit;cursor:pointer}
   <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
   <symbol id="i-follow" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7M21 4v4h-4"/><path d="M12 8v4l3 2"/></symbol>
   <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3M3 12c0 1.7 2.7 3 6 3"/><ellipse cx="15" cy="15" rx="6" ry="3"/><path d="M21 15v3c0 1.7-2.7 3-6 3s-6-1.3-6-3v-3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.5 7 12 3l8.5 4v10L12 21 3.5 17z"/><path d="M3.5 7 12 11l8.5-4M12 11v10"/></symbol>
   <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 7l2.6 1.5M17.2 15.5l2.6 1.5M19.8 7l-2.6 1.5M6.8 15.5 4.2 17M2.5 12h3M18.5 12h3"/></symbol>
@@ -314,9 +315,10 @@ button{font-family:inherit;cursor:pointer}
       <a href="#/pacientes" data-key="pacientes"><svg class="ic"><use href="#i-users"/></svg><span>Pacientes</span></a>
       <a href="#/agenda" data-key="agenda"><svg class="ic"><use href="#i-cal"/></svg><span>Agenda</span></a>
       <a href="#/expediente" data-key="expediente"><svg class="ic"><use href="#i-file"/></svg><span>Expediente</span></a>
-      <a href="#/consultas" data-key="consultas"><svg class="ic"><use href="#i-steth"/></svg><span>Consultas</span></a>
-      <a href="#/recetas" data-key="recetas"><svg class="ic"><use href="#i-pill"/></svg><span>Recetas</span></a>
-      <a href="#/mensajes" data-key="mensajes"><svg class="ic"><use href="#i-msg"/></svg><span>Mensajes</span><span class="pill" id="navMsgCount" hidden></span></a>
+      <a href="#/consultas" data-key="consultas" data-permiso="clinicoVer"><svg class="ic"><use href="#i-steth"/></svg><span>Consultas</span></a>
+      <a href="#/recetas" data-key="recetas" data-permiso="clinicoVer"><svg class="ic"><use href="#i-pill"/></svg><span>Recetas</span></a>
+      <a href="#/laboratorio" data-key="laboratorio" data-permiso="labVer"><svg class="ic"><use href="#i-flask"/></svg><span>Laboratorio</span></a>
+      <a href="#/mensajes" data-key="mensajes" data-permiso="mensajes"><svg class="ic"><use href="#i-msg"/></svg><span>Mensajes</span><span class="pill" id="navMsgCount" hidden></span></a>
       <div class="sec">Gestión</div>
       <a href="#/inventario" data-key="inventario"><svg class="ic"><use href="#i-box"/></svg><span>Inventario</span></a>
       <a href="#/configuracion" data-key="configuracion"><svg class="ic"><use href="#i-gear"/></svg><span>Configuración</span></a>
@@ -368,6 +370,7 @@ button{font-family:inherit;cursor:pointer}
 <script src="panel/views/expediente.js"></script>
 <script src="panel/views/consultas.js"></script>
 <script src="panel/views/recetas.js"></script>
+<script src="panel/views/laboratorio.js"></script>
 <script src="panel/views/mensajes.js"></script>
 <script src="panel/views/inventario.js"></script>
 <script src="panel/views/configuracion.js"></script>

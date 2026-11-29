@@ -1,5 +1,6 @@
 /* Mensajes: conversaciones con pacientes (MongoDB) */
 C.vista('mensajes', {
+  permiso: 'mensajes',
   titulo: 'Mensajes',
   async render(el, params) {
     const { api, esc, icono, avatar, vacio, hace, hora, fecha } = C;
@@ -112,8 +113,10 @@ C.vista('mensajes', {
     if (actual) await abrir(actual);
 
     // Revisa mensajes nuevos cada 20 s mientras esta sección esté abierta
+    const lista = C.$('#convs');
     const timer = setInterval(async () => {
-      if (!location.hash.startsWith('#/mensajes')) return clearInterval(timer);
+      // Si se salió de la sección (o se volvió a entrar), este reloj ya no sirve
+      if (!lista.isConnected || !location.hash.startsWith('#/mensajes')) return clearInterval(timer);
       const antes = JSON.stringify(convs.map((c) => [c.paciente_id, c.ultima_fecha]));
       await cargarConvs();
       if (JSON.stringify(convs.map((c) => [c.paciente_id, c.ultima_fecha])) !== antes && actual && !C.$('#texto')?.value) abrir(actual).catch(() => {});

@@ -25,6 +25,7 @@ C.editorItems = function (box, iniciales = []) {
 };
 
 C.vista('consultas', {
+  permiso: 'clinicoVer',
   titulo: 'Consultas',
   async render(el, params) {
     if (params[0] === 'nueva') return this.nueva(el, params[1], params[2]);
@@ -153,9 +154,9 @@ C.vista('consultas', {
       if (!d.motivo) { errBox.textContent = 'Escribe el motivo de consulta'; errBox.hidden = false; return window.scrollTo(0, 0); }
       boton.disabled = true;
       try {
-        const k = await api('/consultas', { method: 'POST', body: { ...d, paciente_id: p.id, cita_id: cita ? cita.id : null } });
         const items = leerItems();
-        if (items.length) await api('/recetas', { method: 'POST', body: { paciente_id: p.id, consulta_id: k.id, notas: d.notas_receta, items } });
+        const k = await api('/consultas', { method: 'POST', body: { ...d, paciente_id: p.id, cita_id: cita ? cita.id : null,
+          receta: items.length ? { notas: d.notas_receta, items } : null } });
         C.aviso(items.length ? 'Consulta y receta guardadas' : 'Consulta guardada');
         C.ir('consultas/ver/' + k.id);
       } catch (e) {
@@ -174,6 +175,7 @@ C.vista('consultas', {
         <div class="acts">
           <a class="btn" href="#/expediente/${k.paciente_id}">${icono('i-file')}Expediente</a>
           ${C.permisos.clinico() ? `<a class="btn" href="#/recetas/nueva/${k.paciente_id}/${k.id}">${icono('i-pill')}Agregar receta</a>` : ''}
+          ${C.permisos.labOrdenar() ? `<a class="btn" href="#/laboratorio/nueva/${k.paciente_id}/${k.id}">${icono('i-flask')}Pedir laboratorio</a>` : ''}
           ${puedeEditar ? `<button class="btn pri" id="kedit">${icono('i-edit')}Editar</button>` : ''}
         </div></div>
       <div class="two">
@@ -190,7 +192,8 @@ C.vista('consultas', {
           </div>`).join('') : C.vacio('Sin recetas', '', 'i-pill')}</div>
         </div>
       </div>`;
-    el.addEventListener('click', (e) => { const b = e.target.closest('[data-print]'); if (b) C.imprimirReceta(b.dataset.print); });
+    // En cada botón y no en `el`: `el` no se reemplaza y los avisos de clic se irían acumulando
+    el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => C.imprimirReceta(b.dataset.print)));
     const be = C.$('#kedit');
     if (be) be.addEventListener('click', () => C.formulario({
       titulo: 'Editar consulta', tam: 'lg', valores: k,

@@ -17,7 +17,7 @@ async function conectarMongo() {
     console.log('  MongoDB conectado');
   } catch (err) {
     // La API sigue funcionando con MySQL; las rutas de Mongo responden 503 hasta que vuelva.
-    console.error('  ✘ No se pudo conectar a MongoDB:', err.message);
+    console.error('  ERROR: No se pudo conectar a MongoDB:', err.message);
     console.error('    Revisa que MongoDB esté corriendo y MONGO_URI en .env');
   }
 }

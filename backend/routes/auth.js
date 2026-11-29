@@ -8,12 +8,14 @@ const { requireAuth, requireRol, JWT_SECRET } = require('../middleware/auth');
 const Recuperacion = require('../models/Recuperacion');
 const { mongoListo } = require('../mongo');
 const { enviarCorreo } = require('../services/correo');
+const limitarIntentos = require('../middleware/limite');
 
 const APP_URL = () => (process.env.APP_URL || `http://localhost:${process.env.PORT || 4000}`).replace(/\/$/, '');
 const MINUTOS_ENLACE = 30;
+const escHTML = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Iniciar sesión (pública).  Body: { email, password }  ->  devuelve un token
-router.post('/login', async (req, res, next) => {
+router.post('/login', limitarIntentos(), async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'email y password son obligatorios' });
@@ -113,7 +115,7 @@ router.post('/register', requireAuth, requireRol('admin', 'superadmin'), async (
 //     Siempre responde lo mismo, para no revelar qué correos existen.
 //  2) POST /restablecer { token, nueva }
 // ============================================================
-router.post('/recuperar', async (req, res, next) => {
+router.post('/recuperar', limitarIntentos({ contarTodo: true }), async (req, res, next) => {
   try {
     if (!mongoListo()) return res.status(503).json({ error: 'El servicio no está disponible. Intenta más tarde.' });
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -138,7 +140,7 @@ router.post('/recuperar', async (req, res, next) => {
       para: email,
       asunto: 'Clinnova · Restablecer tu contraseña',
       texto: `Hola ${rows[0].nombres}:\n\nPara crear una nueva contraseña abre este enlace (vence en ${MINUTOS_ENLACE} minutos):\n${enlace}\n\nSi no lo pediste, ignora este correo.`,
-      html: `<p>Hola ${rows[0].nombres}:</p><p>Para crear una nueva contraseña haz clic aquí (vence en ${MINUTOS_ENLACE} minutos):</p>
+      html: `<p>Hola ${escHTML(rows[0].nombres)}:</p><p>Para crear una nueva contraseña haz clic aquí (vence en ${MINUTOS_ENLACE} minutos):</p>
              <p><a href="${enlace}" style="background:#0f72b8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Crear nueva contraseña</a></p>
              <p style="color:#888">Si no lo pediste, ignora este correo.</p>`,
     });

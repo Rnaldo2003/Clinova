@@ -26,7 +26,7 @@ C.formPaciente = function (paciente, alGuardar) {
       { t: 'sec', l: 'Información clínica' },
       { n: 'alergias', l: 'Alergias', t: 'textarea', ph: 'Ej. Penicilina, mariscos…' },
       { n: 'antecedentes', l: 'Antecedentes', t: 'textarea', ph: 'Enfermedades crónicas, cirugías, etc.' },
-    ],
+    ].filter((c) => c.n !== 'antecedentes' || C.permisos.clinicoVer()),
     textoBoton: nuevo ? 'Registrar paciente' : 'Guardar cambios',
     async guardar(datos) {
       const r = nuevo
@@ -44,15 +44,17 @@ C.vista('pacientes', {
     const { api, esc, icono, avatar, vacio, fecha } = C;
     el.innerHTML = `
       <div class="vhead"><div><h1>Pacientes</h1><p id="pcount">Cargando…</p></div>
-        <div class="acts"><button class="btn pri" id="nuevoP">${icono('i-plus')}Nuevo paciente</button></div></div>
+        <div class="acts">${C.permisos.admin() ? `<button class="btn" id="expP">${icono('i-download')}Exportar</button>` : ''}${C.permisos.pacientesEditar() ? `<button class="btn pri" id="nuevoP">${icono('i-plus')}Nuevo paciente</button>` : ''}</div></div>
       <div class="card">
         <div class="toolbar"><div class="sbox grow">${icono('i-search')}<input class="inp" id="pq" placeholder="Buscar por nombre, expediente o teléfono"></div></div>
         <div class="tbl-wrap" id="plist">${C.cargando()}</div>
       </div>`;
 
     const SEXO = { M: 'Masculino', F: 'Femenino', O: 'Otro' };
+    let actuales = [];
     async function cargar(q = '') {
       const lista = await api('/pacientes?q=' + encodeURIComponent(q));
+      actuales = lista;
       C.$('#pcount').textContent = `${lista.length} paciente${lista.length === 1 ? '' : 's'} ${q ? 'encontrados' : 'activos'}`;
       C.$('#plist').innerHTML = lista.length ? `<table class="tbl"><thead><tr>
           <th>Paciente</th><th>Edad</th><th>Sexo</th><th>Teléfono</th><th>Registro</th><th></th></tr></thead><tbody>
@@ -66,17 +68,22 @@ C.vista('pacientes', {
               <td class="sub">${p.fecha_nacimiento ? 'Nac. ' + fecha(p.fecha_nacimiento) : ''}</td>
               <td class="acts">
                 <a class="ibtn" title="Expediente" href="#/expediente/${p.id}">${icono('i-file')}</a>
-                <a class="ibtn" title="Agendar cita" href="#/agenda/nueva/${p.id}">${icono('i-cal')}</a>
-                <button class="ibtn" title="Editar" data-edit="${p.id}">${icono('i-edit')}</button>
-                <button class="ibtn dan" title="Desactivar" data-del="${p.id}" data-n="${esc(n)}">${icono('i-trash')}</button>
+                ${C.permisos.citas() ? `<a class="ibtn" title="Agendar cita" href="#/agenda/nueva/${p.id}">${icono('i-cal')}</a>` : ''}
+                ${C.permisos.pacientesEditar() ? `<button class="ibtn" title="Editar" data-edit="${p.id}">${icono('i-edit')}</button>` : ''}
+                ${C.permisos.pacientesBaja() ? `<button class="ibtn dan" title="Desactivar" data-del="${p.id}" data-n="${esc(n)}">${icono('i-trash')}</button>` : ''}
               </td></tr>`;
           }).join('')}</tbody></table>`
         : vacio(q ? 'Sin resultados' : 'Aún no hay pacientes', q ? 'Prueba con otro nombre o número de expediente.' : 'Registra el primero con "Nuevo paciente".', 'i-users');
     }
 
+    C.$('#expP')?.addEventListener('click', () => C.exportarCSV('pacientes', [
+      ['Expediente', (p) => p.expediente_no], ['Nombres', (p) => p.nombres], ['Apellidos', (p) => p.apellidos],
+      ['Fecha de nacimiento', (p) => String(p.fecha_nacimiento || '').slice(0, 10)], ['Edad', (p) => p.edad],
+      ['Sexo', (p) => SEXO[p.sexo]], ['Teléfono', (p) => p.telefono], ['Correo', (p) => p.email],
+    ], actuales));
     let t;
     C.$('#pq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => cargar(e.target.value.trim()).catch(C.fallo), 250); });
-    C.$('#nuevoP').addEventListener('click', () => C.formPaciente(null, (id) => C.ir('expediente/' + id)));
+    C.$('#nuevoP')?.addEventListener('click', () => C.formPaciente(null, (id) => C.ir('expediente/' + id)));
     C.$('#plist').addEventListener('click', async (e) => {
       const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
       if (e.target.closest('a')) return;

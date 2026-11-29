@@ -11,12 +11,13 @@ const pool = require('../db');
 const Mensaje = require('../models/Mensaje');
 const { requirePaciente, JWT_SECRET } = require('../middleware/auth');
 const { mongoListo } = require('../mongo');
+const limitarIntentos = require('../middleware/limite');
 const { notificar, notificarRoles } = require('../services/notificar');
 
 const HORARIO = { inicio: 8 * 60, fin: 17 * 60, paso: 30 }; // 08:00 a 17:00, cada 30 min
 
 // ---------- Iniciar sesión (pública) ----------
-router.post('/login', async (req, res, next) => {
+router.post('/login', limitarIntentos(), async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const { password } = req.body;
@@ -127,16 +128,16 @@ router.get('/disponibilidad', async (req, res, next) => {
     const { medico_id, fecha } = req.query;
     if (!medico_id || !esFechaValida(fecha)) return res.status(400).json({ error: 'medico_id y fecha son obligatorios' });
     const [ocupadas] = await pool.query(
-      `SELECT TIME_FORMAT(hora_inicio, '%H:%i') AS h FROM citas
-        WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')`, [medico_id, fecha]);
-    const tomadas = new Set(ocupadas.map((o) => o.h));
+      `SELECT TIME_TO_SEC(hora_inicio) DIV 60 AS ini,
+              TIME_TO_SEC(COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00'))) DIV 60 AS fin
+         FROM citas WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')`, [medico_id, fecha]);
     const ahora = new Date();
     const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
     const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
     const libres = [];
     for (let m = HORARIO.inicio; m < HORARIO.fin; m += HORARIO.paso) {
       const h = aHora(m);
-      if (tomadas.has(h)) continue;
+      if (ocupadas.some((o) => Number(o.ini) < m + HORARIO.paso && Number(o.fin) > m)) continue;
       if (fecha === hoy && m <= minAhora + 60) continue; // hoy, solo con 1 h de anticipación
       libres.push(h);
     }
@@ -170,8 +171,9 @@ router.post('/citas', async (req, res, next) => {
     if (pend.n >= 3) return res.status(400).json({ error: 'Ya tienes 3 citas pendientes de confirmar. Espera la confirmación o cancela alguna.' });
 
     const [choque] = await pool.query(
-      `SELECT id FROM citas WHERE medico_id = ? AND fecha = ? AND hora_inicio = ? AND estado NOT IN ('Cancelada','No asistio')`,
-      [b.medico_id, b.fecha, hora + ':00']);
+      `SELECT id FROM citas WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')
+          AND hora_inicio < ADDTIME(?, '00:30:00') AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > ?`,
+      [b.medico_id, b.fecha, hora + ':00', hora + ':00']);
     if (choque.length) return res.status(409).json({ error: 'Ese horario se acaba de ocupar. Elige otro.' });
 
     const motivo = b.motivo ? String(b.motivo).slice(0, 255) : null;
@@ -249,6 +251,21 @@ router.get('/consultas', async (req, res, next) => {
          FROM consultas c JOIN usuarios u ON u.id = c.medico_id
         WHERE c.paciente_id = ? ORDER BY c.fecha DESC LIMIT 50`, [req.paciente.id]);
     res.json(rows);
+  } catch (e) { next(e); }
+});
+
+// ---------- Resultados de laboratorio (solo los que el médico ya revisó) ----------
+router.get('/laboratorio', async (req, res, next) => {
+  try {
+    const [ordenes] = await pool.query(
+      `SELECT o.id, o.estudio, o.fecha_resultado, CONCAT(u.nombres,' ',u.apellidos) AS medico
+         FROM ordenes_laboratorio o JOIN usuarios u ON u.id = o.medico_id
+        WHERE o.paciente_id = ? AND o.estado = 'Entregada' ORDER BY o.fecha_resultado DESC, o.id DESC LIMIT 100`, [req.paciente.id]);
+    for (const o of ordenes) {
+      [o.resultados] = await pool.query(
+        'SELECT parametro, valor, unidad, rango_referencia FROM resultados_laboratorio WHERE orden_id = ? ORDER BY id', [o.id]);
+    }
+    res.json(ordenes);
   } catch (e) { next(e); }
 });
 

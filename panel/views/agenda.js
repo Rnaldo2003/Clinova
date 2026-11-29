@@ -72,7 +72,7 @@ C.vista('agenda', {
 
     el.innerHTML = `
       <div class="vhead"><div><h1>Agenda</h1><p id="adia"></p></div>
-        <div class="acts"><button class="btn pri" id="nuevaC">${icono('i-plus')}Nueva cita</button></div></div>
+        <div class="acts">${C.permisos.admin() ? `<button class="btn" id="expC">${icono('i-download')}Exportar</button>` : ''}${C.permisos.citas() ? `<button class="btn pri" id="nuevaC">${icono('i-plus')}Nueva cita</button>` : ''}</div></div>
       <div class="card">
         <div class="toolbar">
           <div class="daynav">
@@ -87,7 +87,7 @@ C.vista('agenda', {
           </select>
           <div class="chips" id="chips">
             <button class="chip on" data-e="">Todas</button>
-            ${['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada'].map((e) => `<button class="chip" data-e="${e}">${e}</button>`).join('')}
+            ${['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'].map((e) => `<button class="chip" data-e="${e}">${estadoTexto(e)}</button>`).join('')}
           </div>
         </div>
         <div class="tbl-wrap" id="alist">${C.cargando()}</div>
@@ -96,11 +96,13 @@ C.vista('agenda', {
 
     const COLOR_SEL = { 'b-grey': ['var(--neutral-soft)', 'var(--ink-2)'], 'b-blue': ['var(--info-soft)', 'var(--info)'], 'b-amber': ['var(--warn-soft)', 'var(--warn)'], 'b-purple': ['var(--purple-soft)', 'var(--purple)'], 'b-green': ['var(--good-soft)', 'var(--good)'], 'b-red': ['var(--crit-soft)', 'var(--crit)'] };
     const selEstado = (c) => {
+      if (!C.permisos.citas()) return C.badgeEstado(c.estado);
       const [bg, fg] = COLOR_SEL[ESTADO_CLASE[c.estado]] || COLOR_SEL['b-grey'];
       return `<select class="estado-sel" data-estado="${c.id}" style="background:${bg};color:${fg}" title="Cambiar estado">
         ${cat.estados_cita.map((e) => `<option value="${e}" ${e === c.estado ? 'selected' : ''}>${estadoTexto(e)}</option>`).join('')}</select>`;
     };
 
+    let actuales = [];
     async function cargar() {
       C.$('#adia').textContent = C.fechaLarga(dia);
       C.$('#fdia').value = dia;
@@ -108,6 +110,7 @@ C.vista('agenda', {
       if (filtro) qs.set('estado', filtro);
       if (C.$('#fmed').value) qs.set('medico_id', C.$('#fmed').value);
       const citas = await api('/citas?' + qs);
+      actuales = citas;
       C.$('#alist').innerHTML = citas.length ? `<table class="tbl"><thead><tr>
         <th>Hora</th><th>Paciente</th><th>Tipo</th><th>Médico</th><th>Estado</th><th></th></tr></thead><tbody>
         ${citas.map((c) => `<tr>
@@ -119,10 +122,10 @@ C.vista('agenda', {
           <td class="acts">
             ${C.permisos.signos() && !['Atendida', 'Cancelada', 'No asistio'].includes(c.estado) ? `<button class="ibtn" title="Signos vitales" data-signos="${c.id}" data-p="${c.paciente_id}" data-n="${esc(c.paciente)}">${icono('i-heart')}</button>` : ''}
             ${C.permisos.clinico() && !['Atendida', 'Cancelada', 'No asistio'].includes(c.estado) ? `<a class="btn sm pri" href="#/consultas/nueva/${c.paciente_id}/${c.id}">${icono('i-steth')}Atender</a>` : ''}
-            <button class="ibtn" title="Editar / reprogramar" data-edit="${c.id}">${icono('i-edit')}</button>
-            ${!['Cancelada', 'Atendida'].includes(c.estado) ? `<button class="ibtn dan" title="Cancelar cita" data-cancel="${c.id}" data-n="${esc(c.paciente)}">${icono('i-x')}</button>` : ''}
+            ${C.permisos.citas() ? `<button class="ibtn" title="Editar / reprogramar" data-edit="${c.id}">${icono('i-edit')}</button>` : ''}
+            ${C.permisos.citas() && !['Cancelada', 'Atendida'].includes(c.estado) ? `<button class="ibtn dan" title="Cancelar cita" data-cancel="${c.id}" data-n="${esc(c.paciente)}">${icono('i-x')}</button>` : ''}
           </td></tr>`).join('')}</tbody></table>`
-        : vacio(filtro ? `No hay citas "${filtro}" este día` : 'No hay citas este día', 'Usa "Nueva cita" para agendar una.', 'i-cal');
+        : vacio(filtro ? `No hay citas "${estadoTexto(filtro)}" este día` : 'No hay citas este día', 'Usa "Nueva cita" para agendar una.', 'i-cal');
     }
     const recargar = () => cargar().catch(C.fallo);
     const mover = (n) => { const d = C.aFecha(dia); d.setDate(d.getDate() + n); dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; history.replaceState(null, '', '#/agenda/' + dia); recargar(); };
@@ -137,7 +140,11 @@ C.vista('agenda', {
       C.$$('#chips .chip').forEach((x) => x.classList.toggle('on', x === b));
       filtro = b.dataset.e; recargar();
     };
-    C.$('#nuevaC').onclick = () => C.formCita({ fecha: dia, alGuardar: (f) => { dia = f; recargar(); } });
+    if (C.$('#expC')) C.$('#expC').onclick = () => C.exportarCSV('agenda', [
+      ['Fecha', (c) => c.fecha], ['Hora', (c) => hora(c.hora_inicio)], ['Paciente', (c) => c.paciente], ['Expediente', (c) => c.expediente_no],
+      ['Tipo', (c) => c.tipo], ['Motivo', (c) => c.motivo], ['Médico', (c) => c.medico], ['Estado', (c) => estadoTexto(c.estado)],
+    ], actuales, dia);
+    if (C.$('#nuevaC')) C.$('#nuevaC').onclick = () => C.formCita({ fecha: dia, alGuardar: (f) => { dia = f; recargar(); } });
 
     C.$('#alist').addEventListener('change', async (e) => {
       const s = e.target.closest('[data-estado]'); if (!s) return;
@@ -161,7 +168,7 @@ C.vista('agenda', {
     await cargar();
 
     // #/agenda/nueva/<pacienteId>: abre el formulario con el paciente ya elegido
-    if (params[0] === 'nueva' && params[1]) {
+    if (params[0] === 'nueva' && params[1] && C.permisos.citas()) {
       history.replaceState(null, '', '#/agenda');
       const p = await api('/pacientes/' + params[1]).catch(() => null);
       C.formCita({ paciente: p && { id: p.id, nombre: p.nombres + ' ' + p.apellidos }, alGuardar: (f) => { dia = f; recargar(); } });

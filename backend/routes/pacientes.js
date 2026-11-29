@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
+const { puede, requirePermiso } = require('../permisos');
 
 // Listar pacientes (con búsqueda opcional ?q=texto)
 router.get('/', async (req, res, next) => {
@@ -28,6 +29,7 @@ router.get('/:id', async (req, res, next) => {
     if (!rows.length) return res.status(404).json({ error: 'Paciente no encontrado' });
     const { password_hash, ...paciente } = rows[0]; // la contraseña del portal nunca sale de la API
     paciente.portal_tiene_password = Boolean(password_hash);
+    if (!puede(req.usuario, 'clinicoVer')) delete paciente.antecedentes;
     res.json(paciente);
   } catch (e) { next(e); }
 });
@@ -68,6 +70,8 @@ router.delete('/:id/portal', async (req, res, next) => {
 // Expediente completo: consultas, recetas (con medicamentos), citas y signos vitales
 router.get('/:id/historial', async (req, res, next) => {
   try {
+    // Recepción y laboratorio solo reciben las citas; lo clínico queda vacío
+    const clinico = puede(req.usuario, 'clinicoVer');
     const id = req.params.id;
     const [[p]] = await pool.query('SELECT id FROM pacientes WHERE id = ?', [id]);
     if (!p) return res.status(404).json({ error: 'Paciente no encontrado' });
@@ -90,7 +94,7 @@ router.get('/:id/historial', async (req, res, next) => {
         WHERE c.paciente_id = ? ORDER BY c.fecha DESC, c.hora_inicio DESC LIMIT 50`, [id]);
     const [signos] = await pool.query(
       'SELECT * FROM signos_vitales WHERE paciente_id = ? ORDER BY creado_en DESC LIMIT 20', [id]);
-    res.json({ consultas, recetas, citas, signos });
+    res.json(clinico ? { consultas, recetas, citas, signos } : { consultas: [], recetas: [], citas, signos: [] });
   } catch (e) { next(e); }
 });
 
@@ -132,7 +136,7 @@ router.post('/:id/signos', async (req, res, next) => {
 });
 
 // Crear paciente
-router.post('/', async (req, res, next) => {
+router.post('/', requirePermiso('pacientesEditar'), async (req, res, next) => {
   try {
     const b = req.body;
     if (!b.nombres || !b.apellidos) return res.status(400).json({ error: 'nombres y apellidos son obligatorios' });
@@ -151,7 +155,7 @@ router.post('/', async (req, res, next) => {
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [b.clinica_id || 1, b.expediente_no || null, b.identidad || null, b.nombres, b.apellidos,
        b.fecha_nacimiento || null, b.sexo || null, b.telefono || null, b.email || null,
-       b.direccion || null, b.tipo_sangre || null, b.alergias || null, b.antecedentes || null,
+       b.direccion || null, b.tipo_sangre || null, b.alergias || null, (puede(req.usuario, 'clinicoVer') && b.antecedentes) || null,
        b.contacto_emerg_nombre || null, b.contacto_emerg_telefono || null]
     );
     res.status(201).json({ id: r.insertId, expediente_no: b.expediente_no, mensaje: 'Paciente creado' });
@@ -162,7 +166,7 @@ router.post('/', async (req, res, next) => {
 });
 
 // Actualizar paciente
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', requirePermiso('pacientesEditar'), async (req, res, next) => {
   try {
     const b = req.body;
     if (!b.nombres || !b.apellidos) return res.status(400).json({ error: 'nombres y apellidos son obligatorios' });
@@ -170,12 +174,13 @@ router.put('/:id', async (req, res, next) => {
     const [r] = await pool.query(
       `UPDATE pacientes SET
          identidad=?, nombres=?, apellidos=?, fecha_nacimiento=?, sexo=?, telefono=?, email=?,
-         direccion=?, tipo_sangre=?, alergias=?, antecedentes=?,
+         direccion=?, tipo_sangre=?, alergias=?, antecedentes=IF(?, ?, antecedentes),
          contacto_emerg_nombre=?, contacto_emerg_telefono=?
        WHERE id=?`,
       [b.identidad || null, b.nombres, b.apellidos, b.fecha_nacimiento || null, b.sexo || null, b.telefono || null,
        b.email || null, b.direccion || null, b.tipo_sangre || null, b.alergias || null,
-       b.antecedentes || null, b.contacto_emerg_nombre || null, b.contacto_emerg_telefono || null,
+       // quien no ve los antecedentes no puede borrarlos sin querer
+       puede(req.usuario, 'clinicoVer'), b.antecedentes || null, b.contacto_emerg_nombre || null, b.contacto_emerg_telefono || null,
        req.params.id]
     );
     if (!r.affectedRows) return res.status(404).json({ error: 'Paciente no encontrado' });
@@ -184,7 +189,7 @@ router.put('/:id', async (req, res, next) => {
 });
 
 // "Eliminar" (desactivar) paciente
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requirePermiso('pacientesBaja'), async (req, res, next) => {
   try {
     const [r] = await pool.query('UPDATE pacientes SET activo = 0 WHERE id = ?', [req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Paciente no encontrado' });

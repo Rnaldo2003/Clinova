@@ -29,17 +29,17 @@ const pool = require('../db');
     if (existe.length) {
       await pool.query('UPDATE usuarios SET password_hash = ?, rol_id = ?, activo = 1 WHERE id = ?',
         [hash, roles[0].id, existe[0].id]);
-      console.log(`✔ Usuario ${email} actualizado (rol: ${rol}). Ya puedes iniciar sesión.`);
+      console.log(`OK: Usuario ${email} actualizado (rol: ${rol}). Ya puedes iniciar sesión.`);
     } else {
       await pool.query(
         `INSERT INTO usuarios (clinica_id, sede_id, rol_id, nombres, apellidos, email, password_hash)
          VALUES (1, 1, ?, ?, ?, ?, ?)`,
         [roles[0].id, nombres, apellidos, email, hash]
       );
-      console.log(`✔ Usuario ${email} creado (rol: ${rol}). Ya puedes iniciar sesión.`);
+      console.log(`OK: Usuario ${email} creado (rol: ${rol}). Ya puedes iniciar sesión.`);
     }
   } catch (e) {
-    console.error('✘ Error:', pool.explicarErrorMySQL(e));
+    console.error('ERROR: Error:', pool.explicarErrorMySQL(e));
     process.exitCode = 1;
   } finally {
     await pool.end();

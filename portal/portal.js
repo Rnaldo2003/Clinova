@@ -114,7 +114,7 @@
   /* ---------------- Navegación ---------------- */
   const SECCIONES = [
     ['inicio', 'i-home', 'Inicio'], ['citas', 'i-cal', 'Citas'], ['mensajes', 'i-msg', 'Mensajes'],
-    ['recetas', 'i-pill', 'Recetas'], ['perfil', 'i-user', 'Perfil'],
+    ['recetas', 'i-pill', 'Recetas'], ['resultados', 'i-flask', 'Resultados'], ['perfil', 'i-user', 'Perfil'],
   ];
   const enlaces = SECCIONES.map(([k, i, t]) => `<a href="#/${k}" data-k="${k}">${ic(i)}<span>${t}</span>${k === 'mensajes' ? '<span class="cnt" data-cnt hidden></span>' : ''}</a>`).join('');
   $('#tabs').innerHTML = enlaces;
@@ -221,6 +221,7 @@
     let medicos;
     try { medicos = await api('/portal/medicos'); } catch (e) { return aviso(e.message, 'bad'); }
     const man = new Date(); man.setDate(man.getDate() + 1);
+    if (man.getDay() === 0) man.setDate(man.getDate() + 1); // domingo cerrado: proponer el lunes
     const minF = `${man.getFullYear()}-${String(man.getMonth() + 1).padStart(2, '0')}-${String(man.getDate()).padStart(2, '0')}`;
     const m = modal('Solicitar cita', `
       <div class="msg" id="sm"></div>
@@ -310,7 +311,8 @@
             <div>${esc([i.frecuencia, i.duracion && 'durante ' + i.duracion].filter(Boolean).join(', '))}</div>${i.indicaciones ? `<div><i>${esc(i.indicaciones)}</i></div>` : ''}</div>`).join('')}
           ${r.notas ? `<p class="muted small" style="margin:8px 0 0"><b>Notas:</b> ${esc(r.notas)}</p>` : ''}</div></div>`).join('')
       : `<div class="card">${vacio('Aún no tienes recetas', 'i-pill')}</div>`);
-    v.addEventListener('click', (e) => { const b = e.target.closest('[data-print]'); if (b) imprimir(b.dataset.print); });
+    // En cada botón y no en `v`: `v` no se reemplaza y cada visita abriría una ventana más
+    v.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => imprimir(b.dataset.print)));
   };
 
   async function imprimir(id) {
@@ -335,6 +337,18 @@
       w.document.close();
     } catch (e) { w.close(); aviso(e.message, 'bad'); }
   }
+
+  /* ---------------- Resultados de laboratorio ---------------- */
+  VISTAS.resultados = async (v) => {
+    const ordenes = await api('/portal/laboratorio');
+    v.innerHTML = `<div class="vhead"><h1>Mis resultados</h1></div>` + (ordenes.length ? ordenes.map((o) => `
+      <div class="card"><div class="ch"><h2>${esc(o.estudio)}</h2></div>
+        <div class="cb"><p class="muted small" style="margin:0 0 6px">${o.fecha_resultado ? fecha(o.fecha_resultado) + ' · ' : ''}${esc(o.medico)}</p>
+          ${o.resultados.map((r) => `<div class="med"><b>${esc(r.parametro)}:</b> ${esc(r.valor)} ${esc(r.unidad || '')}
+            ${r.rango_referencia ? `<div>Referencia: ${esc(r.rango_referencia)}</div>` : ''}</div>`).join('')}</div></div>`).join('')
+      + '<p class="muted small center">Para interpretar tus resultados, consulta a tu médico.</p>'
+      : `<div class="card">${vacio('Aún no tienes resultados revisados por tu médico', 'i-flask')}</div>`);
+  };
 
   /* ---------------- Perfil ---------------- */
   VISTAS.perfil = async (v) => {

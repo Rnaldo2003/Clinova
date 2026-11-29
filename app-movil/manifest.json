@@ -6,5 +6,5 @@
   "background_color": "#eaf2fb",
   "theme_color": "#3471b4",
   "lang": "es",
-  "icons": [{ "src": "assets/logo.png", "sizes": "any", "type": "image/png" }]
+  "icons": [{ "src": "../img/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

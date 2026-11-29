@@ -52,9 +52,9 @@ const haceMin = (m) => new Date(Date.now() - m * 60 * 1000);
     // timestamps:false para respetar las fechas de ejemplo
     await Mensaje.insertMany(mensajes, { timestamps: false });
     await Notificacion.insertMany(notifs, { timestamps: false });
-    console.log(`✔ ${mensajes.length} mensajes y ${notifs.length} notificaciones de ejemplo cargados en MongoDB.`);
+    console.log(`OK: ${mensajes.length} mensajes y ${notifs.length} notificaciones de ejemplo cargados en MongoDB.`);
   } catch (e) {
-    console.error('✘ Error:', pool.explicarErrorMySQL(e));
+    console.error('ERROR: Error:', pool.explicarErrorMySQL(e));
     process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
