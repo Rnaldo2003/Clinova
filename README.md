@@ -57,6 +57,8 @@ Arriba: búsqueda de pacientes (**Ctrl + K**) y campana de notificaciones.
 | Compartir documentos con el paciente | Sí | Sí | No | No | No |
 | Emitir constancias, incapacidades y referencias | Sí | Sí | No | No | No |
 | Enviar recordatorios de citas | Sí | No | No | Sí | No |
+| Crear plantillas de consulta (usarlas: también enfermería puede verlas) | Sí | Sí | No | No | No |
+| Datos de la clínica, servicios, precios y especialidades | Sí | No | No | No | No |
 | Usuarios y bitácora | Sí | No | No | No | No |
 
 ### Documentos, recordatorios y actividad
@@ -66,6 +68,36 @@ Arriba: búsqueda de pacientes (**Ctrl + K**) y campana de notificaciones.
 - **Recordatorios:** en Agenda → *Recordatorios* se avisa por correo a quienes tienen cita (por defecto, mañana). Sin `SMTP_*` en `.env` los correos solo se muestran en la terminal y no se marcan como enviados. Para el envío automático (cada hora, de 8:00 a 18:00) pon `RECORDATORIOS_AUTO=1`.
 - **Cobros:** son control interno; el recibo no es una factura fiscal y no se guardan datos de tarjetas.
 - **Actividad:** la bitácora registra los cambios y también quién abrió un expediente, consulta, receta, resultado o documento. El admin la ve en el expediente (pestaña *Actividad*).
+
+## App Android (Flutter)
+
+En `app-flutter/` está la aplicación del personal: acceso, inicio, agenda y citas nuevas con horarios libres, pacientes, expediente, consulta, mensajes, notificaciones y perfil.
+
+```bash
+cd app-flutter
+flutter run                      # con el emulador abierto y la API prendida
+flutter build apk --release      # genera el instalable en build/app/outputs/flutter-apk/
+```
+
+- En el emulador la API se encuentra en `http://10.0.2.2:4000` (ya viene puesto). En un teléfono real, toca **Dirección del servidor** y pon la IP de la computadora.
+- La sesión se cierra al cerrar la app.
+- Si la carpeta del proyecto está dentro de OneDrive, la compilación puede fallar porque bloquea archivos temporales: reintenta o saca el proyecto de OneDrive.
+- Prueba automática (usa datos de prueba): `flutter test integration_test --dart-define=CORREO=... --dart-define=CLAVE=... --dart-define=NUEVA=...`
+
+## Trabajo diario
+
+- **Ajustes de la clínica** (Configuración, solo admin): nombre y dirección que salen en recetas, constancias y recordatorios; horario y días de atención; servicios con duración y precio; especialidades.
+- **Plantillas de consulta:** en *Nueva consulta* se elige una y se llenan los campos, la receta y el control. Lo escrito se puede **guardar como plantilla**, propia o compartida.
+- **Repetir receta:** desde Recetas, el expediente o la consulta; también *Repetir la última receta* al atender.
+- **Horarios libres:** al agendar o reprogramar se muestran las horas disponibles del médico. El portal usa el mismo horario.
+- **Mensajes por área:** el paciente elige a quién escribe y el aviso llega a quien corresponde. Cada rol empieza en *Mi área* y puede ver *Todas*.
+
+| Área | A quién se avisa |
+|---|---|
+| Clínica | El médico que atiende al paciente y enfermería |
+| Recepción (citas) | Recepción |
+| Pagos y trámites | Recepción y administración |
+| Laboratorio | El médico que atiende al paciente y recepción |
 
 ## Seguridad
 
