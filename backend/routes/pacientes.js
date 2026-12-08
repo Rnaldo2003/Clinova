@@ -3,6 +3,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { puede, requirePermiso } = require('../permisos');
+const { problemaClave } = require('../services/claves');
 
 // Listar pacientes (con búsqueda opcional ?q=texto)
 router.get('/', async (req, res, next) => {
@@ -43,13 +44,16 @@ router.post('/:id/portal', async (req, res, next) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const { password } = req.body;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Escribe un correo válido' });
-    if (!password || String(password).length < 6) return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+    const problema = problemaClave(password, email);
+    if (problema) return res.status(400).json({ error: problema });
     const [[otro]] = await pool.query(
       'SELECT id FROM pacientes WHERE LOWER(email) = ? AND portal_activo = 1 AND id <> ?', [email, req.params.id]);
     if (otro) return res.status(409).json({ error: 'Otro paciente ya usa ese correo en el portal' });
-    const hash = await bcrypt.hash(String(password), 10);
+    const hash = await bcrypt.hash(password, 10);
     const [r] = await pool.query(
-      'UPDATE pacientes SET email = ?, password_hash = ?, portal_activo = 1 WHERE id = ? AND activo = 1', [email, hash, req.params.id]);
+      // La contraseña que entrega la clínica es temporal: el paciente la cambia al entrar
+      'UPDATE pacientes SET email = ?, password_hash = ?, portal_activo = 1, debe_cambiar_password = 1 WHERE id = ? AND activo = 1',
+      [email, hash, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Paciente no encontrado' });
     res.json({ mensaje: 'Acceso al portal activado' });
   } catch (e) { next(e); }

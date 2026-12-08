@@ -51,7 +51,7 @@ En modo demo los datos son los mismos de `clinnova.sql`.
 
 ## 6. Cómo probarlo
 
-- **Rápido:** abrir `app-movil/index.html` en el navegador (en pantalla grande se ve dentro de un marco de teléfono; en F12 → modo móvil se ve completo). Sin servidor, cualquier contraseña entra en modo demo.
+- **Rápido:** abrir `app-movil/index.html` en el navegador (en pantalla grande se ve dentro de un marco de teléfono; en F12 → modo móvil se ve completo). Sin servidor, cualquier contraseña entra en modo demo. Para usar datos reales ábrela en http://localhost:4000/app-movil/ (abierta como archivo, la API la rechaza salvo con `CORS_PERMITIR_ARCHIVOS=1`).
 - **Con backend real:** seguir el README principal (MySQL + MongoDB + `npm run dev`) y entrar con un usuario creado con `npm run crear-usuario`.
 
 ## 7. Próximos pasos

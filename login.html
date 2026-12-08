@@ -233,8 +233,8 @@ const T={
     portal:'¿Eres paciente? Entra al portal de pacientes',
     r1:'Recupera tu ', r2:'contraseña', rsub:'Escribe el correo con el que entras a Clinnova y te enviaremos un enlace para crear una nueva.',
     rsend:'Enviar enlace', back:'Volver a iniciar sesión', rFill:'Escribe tu correo.',
-    n1:'Crea una ', n2:'nueva contraseña', nsub:'Debe tener al menos 6 caracteres.', lblNew:'Nueva contraseña', lblNew2:'Repite la contraseña',
-    nsave:'Guardar contraseña', nShort:'La contraseña debe tener al menos 6 caracteres.', nDiff:'Las contraseñas no coinciden.'},
+    n1:'Crea una ', n2:'nueva contraseña', nsub:'Mínimo 8 caracteres, con letras y números.', lblNew:'Nueva contraseña', lblNew2:'Repite la contraseña',
+    nsave:'Guardar contraseña', nShort:'La contraseña debe tener al menos 8 caracteres, con letras y números.', nDiff:'Las contraseñas no coinciden.'},
   en:{docTitle:'Clinnova — Sign in', t1:'Sign in to ', t2:'your account',
     sub:'Access Clinnova and manage your clinic quickly, securely and efficiently.',
     lblEmail:'Email', phEmail:'you@email.com', lblPwd:'Password', phPwd:'Enter your password',
@@ -245,8 +245,8 @@ const T={
     portal:'Are you a patient? Go to the patient portal',
     r1:'Recover your ', r2:'password', rsub:'Enter the email you use for Clinnova and we will send you a link to create a new one.',
     rsend:'Send link', back:'Back to sign in', rFill:'Enter your email.',
-    n1:'Create a ', n2:'new password', nsub:'It must have at least 6 characters.', lblNew:'New password', lblNew2:'Repeat the password',
-    nsave:'Save password', nShort:'The password must have at least 6 characters.', nDiff:'The passwords do not match.'}
+    n1:'Create a ', n2:'new password', nsub:'At least 8 characters, with letters and numbers.', lblNew:'New password', lblNew2:'Repeat the password',
+    nsave:'Save password', nShort:'The password needs at least 8 characters, with letters and numbers.', nDiff:'The passwords do not match.'}
 };
 // ===== Características (carrusel) =====
 const SLIDES={
@@ -350,7 +350,7 @@ if(resetToken) verForm('reset');
 forms.reset.addEventListener('submit', async (e)=>{
   e.preventDefault();
   const m=document.getElementById('nmsg'), a=document.getElementById('npwd').value, b=document.getElementById('npwd2').value, btn=document.getElementById('nBtn');
-  if(a.length<6){ aviso(m,T[lang].nShort,'err'); return; }
+  if(a.length<8||!/\p{L}/u.test(a)||!/\d/.test(a)){ aviso(m,T[lang].nShort,'err'); return; }
   if(a!==b){ aviso(m,T[lang].nDiff,'err'); return; }
   btn.disabled=true;
   try{

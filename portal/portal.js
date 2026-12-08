@@ -26,6 +26,7 @@
     } catch (_) { throw new Error('No se pudo conectar con la clínica. Intenta de nuevo en un momento.'); }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401 && !publico) { salir(); throw new Error(data.error || 'Tu sesión venció'); }
+    if (data.codigo === 'CAMBIAR_PASSWORD') pedirCambio();
     if (!r.ok) { const e = new Error(data.error || 'Error ' + r.status); e.status = r.status; throw e; }
     return data;
   }
@@ -71,8 +72,35 @@
   const resetToken = new URLSearchParams(location.search).get('reset');
   function mostrarAcceso(cual) {
     $('#auth').hidden = false;
-    ['fLogin', 'fRec', 'fReset'].forEach((id) => { $('#' + id).hidden = id !== { login: 'fLogin', rec: 'fRec', reset: 'fReset' }[cual]; });
+    const forms = { login: 'fLogin', rec: 'fRec', reset: 'fReset', cambio: 'fCambio' };
+    Object.values(forms).forEach((id) => { $('#' + id).hidden = id !== forms[cual]; });
   }
+  // Con contraseña temporal no se muestra nada hasta cambiarla
+  function pedirCambio() {
+    document.querySelectorAll('.mbg').forEach((x) => x.remove());
+    $('#app').hidden = true; mostrarAcceso('cambio');
+  }
+  // Guarda el token nuevo donde estaba el anterior (según "Recordarme")
+  function guardarToken(t) {
+    token = t;
+    try { (localStorage.getItem(CLAVE) ? localStorage : sessionStorage).setItem(CLAVE, t); } catch (_) {}
+  }
+  const claveValida = (c) => c.length >= 8 && /\p{L}/u.test(c) && /\d/.test(c);
+  $('#cSalir').addEventListener('click', (e) => { e.preventDefault(); salir(); });
+  $('#fCambio').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = $('#mCambio'), b = e.target.querySelector('button[type=submit]');
+    const actual = $('#cActual').value, nueva = $('#cNueva').value;
+    if (!actual || !nueva) return msg(m, 'Completa los tres campos.', 'err');
+    if (nueva !== $('#cRepetir').value) return msg(m, 'Las contraseñas nuevas no coinciden.', 'err');
+    b.disabled = true;
+    try {
+      guardarToken((await api('/portal/password', { method: 'PATCH', body: { actual, nueva } })).token);
+      e.target.reset(); m.className = 'msg';
+      await iniciarApp(); aviso('Contraseña actualizada');
+    } catch (err) { msg(m, err.message, 'err'); }
+    finally { b.disabled = false; }
+  });
   $('#goRec').addEventListener('click', (e) => { e.preventDefault(); $('#rEmail').value = $('#lEmail').value; mostrarAcceso('rec'); });
   document.querySelectorAll('[data-volver]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', 'portal.html'); mostrarAcceso('login'); }));
 
@@ -101,7 +129,7 @@
   $('#fReset').addEventListener('submit', async (e) => {
     e.preventDefault();
     const m = $('#mReset'), a = $('#nPass').value, b = $('#nPass2').value;
-    if (a.length < 6) return msg(m, 'La contraseña debe tener al menos 6 caracteres.', 'err');
+    if (!claveValida(a)) return msg(m, 'La contraseña debe tener al menos 8 caracteres, con letras y números.', 'err');
     if (a !== b) return msg(m, 'Las contraseñas no coinciden.', 'err');
     try {
       const r = await api('/auth/restablecer', { method: 'POST', body: { token: resetToken, nueva: a }, publico: true });
@@ -144,6 +172,7 @@
 
   async function iniciarApp() {
     try { yo = await api('/portal/yo'); } catch (_) { return; }
+    if (yo.debe_cambiar_password) return pedirCambio();
     $('#auth').hidden = true;
     $('#app').hidden = false;
     $('#avBtn').textContent = (yo.nombres[0] + yo.apellidos[0]).toUpperCase();
@@ -446,7 +475,7 @@
         const a = m.el.querySelector('#pA').value, n = m.el.querySelector('#pN').value, n2 = m.el.querySelector('#pN2').value;
         const pm = m.el.querySelector('#pm');
         if (n !== n2) return msg(pm, 'Las contraseñas nuevas no coinciden.', 'err');
-        try { await api('/portal/password', { method: 'PATCH', body: { actual: a, nueva: n } }); m.cerrar(); aviso('Contraseña actualizada'); }
+        try { guardarToken((await api('/portal/password', { method: 'PATCH', body: { actual: a, nueva: n } })).token); m.cerrar(); aviso('Contraseña actualizada'); }
         catch (e) { msg(pm, e.message, 'err'); }
       });
     });

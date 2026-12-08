@@ -11,30 +11,36 @@ const pool = require('../db');
 const Mensaje = require('../models/Mensaje');
 const { requirePaciente, JWT_SECRET } = require('../middleware/auth');
 const { mongoListo } = require('../mongo');
-const limitarIntentos = require('../middleware/limite');
+const { limitarLogin, limitarCambioClave } = require('../middleware/limite');
+const { problemaClave, exigirCambio, huella } = require('../services/claves');
 const { notificar, notificarRoles } = require('../services/notificar');
 const archivos = require('../services/archivos');
 const { datosConstancia, datosReferencia } = require('../services/certificados');
 
+const HASH_VACIO = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 10);
+const firmar = (id, hash) => jwt.sign({ id, tipo: 'paciente', v: huella(hash) }, JWT_SECRET, { expiresIn: '8h' });
+
 const HORARIO = { inicio: 8 * 60, fin: 17 * 60, paso: 30 }; // 08:00 a 17:00, cada 30 min
 
 // ---------- Iniciar sesión (pública) ----------
-router.post('/login', limitarIntentos(), async (req, res, next) => {
+router.post('/login', limitarLogin(), async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     const { password } = req.body;
-    if (!email || !password) return res.status(400).json({ error: 'Escribe tu correo y contraseña' });
+    if (!email || !password || typeof password !== 'string') return res.status(400).json({ error: 'Escribe tu correo y contraseña' });
     const [rows] = await pool.query(
-      `SELECT id, nombres, apellidos, email, password_hash FROM pacientes
+      `SELECT id, nombres, apellidos, email, password_hash, debe_cambiar_password FROM pacientes
         WHERE LOWER(email) = ? AND activo = 1 AND portal_activo = 1`, [email]);
     const p = rows[0];
-    if (!p || !p.password_hash || !(await bcrypt.compare(String(password), p.password_hash))) {
-      return res.status(401).json({ error: 'Correo o contraseña incorrectos' });
-    }
-    await pool.query('UPDATE pacientes SET portal_ultimo_acceso = NOW() WHERE id = ?', [p.id]);
+    const ok = await bcrypt.compare(password, (p && p.password_hash) || HASH_VACIO);
+    if (!p || !p.password_hash || !ok) return res.status(401).json({ error: 'Correo o contraseña incorrectos' });
+    const debeCambiar = Boolean(p.debe_cambiar_password) || Boolean(problemaClave(password, p.email));
+    await pool.query('UPDATE pacientes SET portal_ultimo_acceso = NOW(), debe_cambiar_password = ? WHERE id = ?', [debeCambiar ? 1 : 0, p.id]);
     req.paciente = { id: p.id }; // para la bitácora
-    const token = jwt.sign({ id: p.id, tipo: 'paciente' }, JWT_SECRET, { expiresIn: '8h' });
-    res.json({ token, paciente: { id: p.id, nombre: `${p.nombres} ${p.apellidos}`, email: p.email } });
+    res.json({
+      token: firmar(p.id, p.password_hash),
+      paciente: { id: p.id, nombre: `${p.nombres} ${p.apellidos}`, email: p.email, debe_cambiar_password: debeCambiar && exigirCambio() },
+    });
   } catch (e) { next(e); }
 });
 
@@ -46,11 +52,11 @@ router.get('/yo', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT id, expediente_no, nombres, apellidos, fecha_nacimiento, sexo, telefono, email, direccion,
-              tipo_sangre, alergias, contacto_emerg_nombre, contacto_emerg_telefono,
+              tipo_sangre, alergias, contacto_emerg_nombre, contacto_emerg_telefono, debe_cambiar_password,
               TIMESTAMPDIFF(YEAR, fecha_nacimiento, CURDATE()) AS edad
          FROM pacientes WHERE id = ? AND activo = 1 AND portal_activo = 1`, [req.paciente.id]);
     if (!rows.length) return res.status(401).json({ error: 'Tu acceso al portal está desactivado' });
-    res.json(rows[0]);
+    res.json({ ...rows[0], debe_cambiar_password: Boolean(rows[0].debe_cambiar_password) && exigirCambio() });
   } catch (e) { next(e); }
 });
 
@@ -65,17 +71,21 @@ router.put('/yo', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.patch('/password', async (req, res, next) => {
+router.patch('/password', limitarCambioClave(), async (req, res, next) => {
   try {
     const { actual, nueva } = req.body;
     if (!actual || !nueva) return res.status(400).json({ error: 'Escribe tu contraseña actual y la nueva' });
-    if (String(nueva).length < 6) return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' });
-    const [[p]] = await pool.query('SELECT password_hash FROM pacientes WHERE id = ?', [req.paciente.id]);
+    const [[p]] = await pool.query('SELECT email, password_hash FROM pacientes WHERE id = ?', [req.paciente.id]);
     if (!p || !(await bcrypt.compare(String(actual), p.password_hash || ''))) {
+      res.locals.claveIncorrecta = true;
       return res.status(400).json({ error: 'La contraseña actual no es correcta' });
     }
-    await pool.query('UPDATE pacientes SET password_hash = ? WHERE id = ?', [await bcrypt.hash(String(nueva), 10), req.paciente.id]);
-    res.json({ mensaje: 'Contraseña actualizada' });
+    const problema = problemaClave(nueva, p.email);
+    if (problema) return res.status(400).json({ error: problema });
+    if (String(nueva) === String(actual)) return res.status(400).json({ error: 'La nueva contraseña debe ser distinta de la actual' });
+    const hash = await bcrypt.hash(nueva, 10);
+    await pool.query('UPDATE pacientes SET password_hash = ?, debe_cambiar_password = 0 WHERE id = ?', [hash, req.paciente.id]);
+    res.json({ mensaje: 'Contraseña actualizada', token: firmar(req.paciente.id, hash) });
   } catch (e) { next(e); }
 });
 

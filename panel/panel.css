@@ -107,6 +107,8 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .tabs button:hover{color:var(--ink)}
 .tabs button.on{color:var(--brand-ink);border-bottom-color:var(--brand-ink)}
 .tabs .n{background:var(--surface-2);border-radius:10px;padding:1px 7px;font-size:11.5px;margin-left:4px}
+/* En pantalla ancha las pestañas bajan a otra línea; en el celular se deslizan */
+@media (min-width:901px){.tabs{flex-wrap:wrap;overflow-x:visible}}
 
 /* ---------- Expediente ---------- */
 .ptop{display:flex;gap:18px;align-items:center;padding:20px;flex-wrap:wrap}

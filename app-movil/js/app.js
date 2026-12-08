@@ -79,7 +79,8 @@ const P = {
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24">${P[n]}</svg>`;
 
 /* ---------- Utilidades ---------- */
-const iniciales = (n) => n.split(' ').slice(0, 2).map((x) => x[0]).join('');
+// Los nombres ya llegan escapados (&lt; …): se quitan esos códigos para no usar "&" como inicial
+const iniciales = (n) => n.replace(/&(amp|lt|gt|quot|#39);/g, '').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').replace(/[<>&"']/g, '');
 const edad = (nac) => Math.floor((Date.now() - new Date(nac)) / 31557600000);
 const badge = (e) => ({ 'En consulta': 'b-consulta', 'En espera': 'b-espera', Confirmada: 'b-conf', Atendida: 'b-conf' }[e] || 'b-pend');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -139,6 +140,7 @@ let SEGUIMIENTOS = []; // controles atrasados o de hoy (solo con la API)
 async function cargarDatos(ruta, arg) {
   if (!yo) {
     yo = await api('/auth/me');
+    if (yo.debe_cambiar_password) return; // no se puede cargar nada más hasta cambiarla
     const partes = yo.nombre.split(' ');
     MEDICO = {
       nombre: esc((yo.rol === 'medico' ? 'Dr. ' : '') + yo.nombre),
@@ -146,15 +148,16 @@ async function cargarDatos(ruta, arg) {
       rol: esc(yo.especialidad || yo.rol), colegiatura: '', email: esc(yo.email), clinica: 'Clínica San Pedro · Tegucigalpa',
     };
   }
+  if (yo.debe_cambiar_password) return;
   const dia = ['agenda', 'cita', 'nuevacita'].includes(ruta) ? diaSel : isoDia(new Date());
   if (ruta === 'nuevacita') MEDICOS = (await api('/catalogos')).medicos;
   const filtroMedico = yo.rol === 'medico' ? '&medico_id=' + yo.id : '';
   const [pacientes, citas, convs, notis, controles] = await Promise.all([
     api('/pacientes'),
     api(`/citas?fecha=${dia}${filtroMedico}`),
-    api('/mensajes').catch(() => []), // sin MongoDB no hay mensajes, pero lo demás funciona
+    puedeMensajes() ? api('/mensajes').catch(() => []) : [], // sin MongoDB no hay mensajes, pero lo demás funciona
     api('/notificaciones?limite=30').catch(() => []),
-    api('/seguimientos?vencidos=1').catch(() => []), // laboratorio no tiene acceso
+    puedeCitas() ? api('/seguimientos?vencidos=1').catch(() => []) : [], // mismos roles que la agenda; laboratorio no
   ]);
   SEGUIMIENTOS = controles.map((s) => ({ id: s.id, pac: s.paciente_id, nombre: esc(s.paciente), texto: esc(s.descripcion || 'Control'), fecha: s.fecha_programada }));
   NOTIS = notis.map((n) => {
@@ -185,7 +188,7 @@ async function cargarDatos(ruta, arg) {
       t: esc(c.diagnostico || c.motivo || 'Consulta'), n: esc(c.indicaciones || c.tratamiento || c.motivo || ''),
     }));
   }
-  if (id && ruta === 'chat') {
+  if (id && ruta === 'chat' && puedeMensajes()) {
     CHATS[id] = (await api('/mensajes/paciente/' + id).catch(() => [])).map(aBurbuja);
     if (NO_LEIDOS[id]) await api(`/mensajes/paciente/${id}/leidos`, { method: 'PATCH' }).catch(() => {});
   }
@@ -197,7 +200,8 @@ const puedeMensajes = () => conRol('medico', 'enfermeria', 'recepcion');
 
 /* ---------- Barra inferior ---------- */
 function tabbar(activa) {
-  const t = [['inicio', 'home', 'Inicio'], ['agenda', 'cal', 'Agenda'], ['pacientes', 'users', 'Pacientes'], ['mensajes', 'msg', 'Mensajes'], ['perfil', 'user', 'Perfil']];
+  const t = [['inicio', 'home', 'Inicio'], ['agenda', 'cal', 'Agenda'], ['pacientes', 'users', 'Pacientes'], ['mensajes', 'msg', 'Mensajes'], ['perfil', 'user', 'Perfil']]
+    .filter(([r]) => r !== 'mensajes' || puedeMensajes());
   const noLeidos = Object.values(NO_LEIDOS).reduce((a, b) => a + b, 0);
   return `<nav class="tabbar">${t.map(([r, i, l]) =>
     `<a href="#/${r}" class="${activa === r ? 'on' : ''}">${ic(i)}<span>${l}</span>${r === 'mensajes' && noLeidos ? `<i class="pill">${noLeidos}</i>` : ''}</a>`).join('')}</nav>`;
@@ -234,7 +238,8 @@ V.inicio = () => {
     <div class="stat"><div class="ico c-info">${ic('users')}</div><b>${CITAS.filter((c) => !['Cancelada', 'No asistio'].includes(c.estado)).length}</b><span>Pacientes hoy</span></div>
     <div class="stat"><div class="ico c-warn">${ic('clock')}</div><b>${en}</b><span>En sala de espera</span></div>
     <div class="stat"><div class="ico c-good">${ic('check')}</div><b>${CITAS.filter((c) => c.estado === 'Confirmada').length}</b><span>Confirmadas</span></div>
-    <div class="stat"><div class="ico c-purple">${ic('msg')}</div><b>${Object.values(NO_LEIDOS).reduce((a, b) => a + b, 0)}</b><span>Mensajes nuevos</span></div>
+    ${puedeMensajes() ? `<div class="stat"><div class="ico c-purple">${ic('msg')}</div><b>${Object.values(NO_LEIDOS).reduce((a, b) => a + b, 0)}</b><span>Mensajes nuevos</span></div>`
+      : `<div class="stat"><div class="ico c-purple">${ic('file')}</div><b>${CITAS.filter((c) => c.estado === 'Atendida').length}</b><span>Atendidas</span></div>`}
   </div>
   <h2 class="sec">Siguiente paciente</h2>
   ${sig ? `<div class="next">
@@ -358,15 +363,19 @@ V.notificaciones = () => `<div class="screen">
     <div class="mid"><b>${n.titulo}</b><span>${n.texto}</span></div></a>`).join('') || '<div class="empty">No tienes notificaciones</div>'}
   </div>${tabbar('inicio')}`;
 
+const debeCambiarClave = () => Boolean(real() && yo && yo.debe_cambiar_password);
+
 V.seguridad = () => {
+  const obligado = debeCambiarClave();
   const campo = (id, l) => `<div class="field"><label>${l}</label><div class="in">${ic('lock')}<input id="${id}" type="password"></div></div>`;
   return `<div class="screen">
-  ${cabecera('Seguridad', '#/perfil')}
+  ${obligado ? '<div class="top"><h1>Cambia tu contraseña</h1></div><div class="card">Tu contraseña es temporal o fácil de adivinar. Crea una nueva para continuar.</div>' : cabecera('Seguridad', '#/perfil')}
   <form class="pad" id="fclave"><div id="err"></div>
-    ${campo('actual', 'Contraseña actual')}${campo('nueva', 'Nueva contraseña (mínimo 6)')}${campo('repetir', 'Repite la nueva contraseña')}
+    ${campo('actual', 'Contraseña actual')}${campo('nueva', 'Nueva (8 o más, letras y números)')}${campo('repetir', 'Repite la nueva contraseña')}
     <button class="btn block" type="submit">${ic('check')} Cambiar contraseña</button></form>
-  <div class="card" style="margin-top:16px">Tu sesión se cierra al cerrar la pestaña. Los cambios en los datos quedan registrados en la bitácora de la clínica.</div>
-  </div>${tabbar('perfil')}`;
+  ${obligado ? `<div class="pad" style="margin-top:12px"><button class="btn block ghost" id="salir">${ic('logout')} Cerrar sesión</button></div>`
+    : '<div class="card" style="margin-top:16px">Tu sesión se cierra al cerrar la pestaña. Los cambios en los datos quedan registrados en la bitácora de la clínica.</div>'}
+  </div>${obligado ? '' : tabbar('perfil')}`;
 };
 
 V.ayuda = () => `<div class="screen">
@@ -496,16 +505,22 @@ E.notificaciones = () => {
   else NOTIS.forEach((n) => { n.leida = true; });
 };
 E.seguridad = () => {
+  if ($('#salir')) $('#salir').onclick = cerrarSesion;
   $('#fclave').onsubmit = async (e) => {
     e.preventDefault();
     const [actual, nueva, repetir] = ['actual', 'nueva', 'repetir'].map((i) => $('#' + i).value);
     const error = (t) => { $('#err').innerHTML = `<div class="err">${esc(t)}</div>`; };
-    if (nueva.length < 6) return error('La nueva contraseña debe tener al menos 6 caracteres');
+    if (nueva.length < 8 || !/\p{L}/u.test(nueva) || !/\d/.test(nueva)) return error('La nueva contraseña debe tener al menos 8 caracteres, con letras y números');
     if (nueva !== repetir) return error('Las contraseñas nuevas no coinciden');
     try {
-      if (real()) await api('/auth/password', { method: 'PATCH', body: { actual, nueva } });
+      const obligado = debeCambiarClave();
+      if (real()) {
+        const r = await api('/auth/password', { method: 'PATCH', body: { actual, nueva } });
+        sesion.token = r.token; sessionStorage.setItem('clinnova_sesion', JSON.stringify(sesion));
+        yo = null; // se vuelve a leer la cuenta
+      }
       toast(real() ? 'Contraseña actualizada' : 'Contraseña actualizada (demo)', 'check');
-      location.hash = '#/perfil';
+      location.hash = obligado ? '#/inicio' : '#/perfil';
     } catch (err) { error(err.message); }
   };
 };
@@ -547,6 +562,11 @@ async function render() {
     try { await cargarDatos(ruta, arg); }
     catch (err) { if (miTurno === turno) toast(err.message); if (!sesion || !yo) return; }
     if (miTurno !== turno) return; // ya se cambió de pantalla
+    if (debeCambiarClave() && ruta !== 'seguridad') return (location.hash = '#/seguridad');
+    // Escribir la dirección a mano no abre pantallas que el rol no puede usar
+    const vedada = (['mensajes', 'chat'].includes(ruta) && !puedeMensajes())
+      || (ruta === 'nota' && !puedeAtender()) || (ruta === 'nuevacita' && !puedeCitas());
+    if (vedada) return (location.hash = '#/inicio');
   }
   const vista = V[ruta] || V.inicio;
   $('#app').innerHTML = vista(arg);

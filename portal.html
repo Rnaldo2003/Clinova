@@ -68,9 +68,23 @@
       <p class="center small"><a href="#" class="link" data-volver><svg class="ic" style="width:14px;height:14px;vertical-align:-2px"><use href="#i-left"/></svg> Volver</a></p>
     </form>
 
+    <form id="fCambio" novalidate hidden>
+      <h1>Cambia tu contraseña</h1>
+      <p class="muted">La que usaste es temporal o fácil de adivinar. Crea una nueva para continuar: mínimo 8 caracteres, con letras y números.</p>
+      <div class="msg" id="mCambio"></div>
+      <label class="lbl" for="cActual">Contraseña actual</label>
+      <div class="field"><svg class="ic"><use href="#i-lock"/></svg><input id="cActual" type="password" autocomplete="current-password"></div>
+      <label class="lbl" for="cNueva">Nueva contraseña</label>
+      <div class="field"><svg class="ic"><use href="#i-lock"/></svg><input id="cNueva" type="password" autocomplete="new-password"></div>
+      <label class="lbl" for="cRepetir">Repite la nueva</label>
+      <div class="field"><svg class="ic"><use href="#i-lock"/></svg><input id="cRepetir" type="password" autocomplete="new-password"></div>
+      <button class="btn pri big" type="submit">Cambiar contraseña</button>
+      <p class="center small"><a href="#" class="link" id="cSalir">Cerrar sesión</a></p>
+    </form>
+
     <form id="fReset" novalidate hidden>
       <h1>Nueva contraseña</h1>
-      <p class="muted">Debe tener al menos 6 caracteres.</p>
+      <p class="muted">Mínimo 8 caracteres, con letras y números.</p>
       <div class="msg" id="mReset"></div>
       <label class="lbl" for="nPass">Nueva contraseña</label>
       <div class="field"><svg class="ic"><use href="#i-lock"/></svg><input id="nPass" type="password" autocomplete="new-password"></div>

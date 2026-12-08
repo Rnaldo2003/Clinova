@@ -13,6 +13,8 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   queueLimit: 0,
   dateStrings: true, // devuelve fechas como texto 'YYYY-MM-DD' en vez de objetos Date
+  // un objeto enviado donde se espera un texto nunca se convierte en parte de la consulta
+  stringifyObjects: true,
 });
 
 // Traduce los errores de conexión más comunes a un mensaje claro
@@ -27,6 +29,13 @@ function explicarErrorMySQL(e) {
   };
   return msgs[code] || e.message || code || String(e);
 }
+// Solo los problemas de instalación; lo demás no sale de la terminal
+function errorConocido(e) {
+  const code = e.code || (e.errors && e.errors[0] && e.errors[0].code);
+  return ['ECONNREFUSED', 'ER_ACCESS_DENIED_ERROR', 'ER_BAD_DB_ERROR', 'ER_NO_SUCH_TABLE', 'ENOTFOUND'].includes(code)
+    ? explicarErrorMySQL(e) : undefined;
+}
 
 module.exports = pool;
 module.exports.explicarErrorMySQL = explicarErrorMySQL;
+module.exports.errorConocido = errorConocido;

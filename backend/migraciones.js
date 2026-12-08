@@ -13,6 +13,8 @@ const COLUMNAS = [
   ['pagos', 'concepto', 'VARCHAR(160) NULL'],
   ['documentos', 'mime', 'VARCHAR(60) NULL'],
   ['documentos', 'visible_paciente', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  ['usuarios', 'debe_cambiar_password', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  ['pacientes', 'debe_cambiar_password', 'TINYINT(1) NOT NULL DEFAULT 0'],
 ];
 
 const TABLAS = [

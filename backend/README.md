@@ -125,6 +125,12 @@ Una consulta nueva (`POST /api/consultas`) también acepta `seguimiento: { fecha
 
 Los permisos de cada rol están en `permisos.js`.
 
+### Contraseñas y sesiones
+
+- `POST /api/auth/login` y `/api/portal/login` indican `debe_cambiar_password`. Si es `true`, el resto de rutas responde **403** con `codigo: "CAMBIAR_PASSWORD"` (solo quedan `/auth/me`, `/auth/password`, `/portal/yo` y `/portal/password`).
+- Cambiar la contraseña devuelve un `token` nuevo, que hay que guardar: los anteriores dejan de servir.
+- Reglas en `services/claves.js`; límites de intentos en `middleware/limite.js`; CORS y cabeceras en `middleware/seguridad.js`.
+
 ### Recuperar contraseña (público)
 
 | Método | Ruta | Qué hace |
@@ -203,7 +209,7 @@ Luego inicia sesión en `login.html`. Para crear más usuarios desde la API (con
 ```bash
 curl -X POST http://localhost:4000/api/auth/register \
   -H "Content-Type: application/json" -H "Authorization: Bearer <TOKEN>" \
-  -d '{"nombres":"Carlos","apellidos":"López","email":"dr@clinnova.hn","password":"123456","rol_id":3,"especialidad_id":1}'
+  -d '{"nombres":"Carlos","apellidos":"López","email":"dr@clinnova.hn","password":"Temporal.2026","rol_id":3,"especialidad_id":1}'
 ```
 
 ## Estructura
@@ -219,12 +225,15 @@ backend/
 │   ├── correo.js        # envío de correos (o a la terminal)
 │   ├── recordatorios.js # avisos de citas
 │   ├── archivos.js      # documentos subidos
+│   ├── claves.js        # reglas de contraseñas
 │   └── certificados.js  # consultas de constancias y referencias
 ├── uploads/             # documentos de pacientes (NO se sube a git)
 ├── permisos.js          # qué puede hacer cada rol
 ├── migraciones.js       # actualiza bases anteriores al arrancar
 ├── middleware/
 │   ├── auth.js          # requireAuth / requireRol
+│   ├── seguridad.js     # CORS y cabeceras
+│   ├── limite.js        # límite de intentos
 │   └── bitacora.js      # registra cada cambio en MongoDB
 ├── scripts/
 │   ├── crear-usuario.js # crea el primer usuario

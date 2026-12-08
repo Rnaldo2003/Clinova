@@ -3,6 +3,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
+const { problemaClave } = require('../services/claves');
 
 const CAMPOS = `u.id, u.nombres, u.apellidos, u.email, u.telefono, u.colegiatura, u.activo, u.ultimo_acceso,
                 u.rol_id, r.nombre AS rol, u.especialidad_id, e.nombre AS especialidad`;
@@ -83,12 +84,13 @@ router.patch('/:id/activo', async (req, res, next) => {
 // Restablecer contraseña de otro usuario. Body: { password }
 router.patch('/:id/password', async (req, res, next) => {
   try {
-    if (!req.body.password || String(req.body.password).length < 6) {
-      return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
-    }
-    const hash = await bcrypt.hash(String(req.body.password), 10);
-    const [r] = await pool.query('UPDATE usuarios SET password_hash = ? WHERE id = ?', [hash, req.params.id]);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Usuario no encontrado' });
+    const [[u]] = await pool.query('SELECT email FROM usuarios WHERE id = ?', [req.params.id]);
+    if (!u) return res.status(404).json({ error: 'Usuario no encontrado' });
+    const problema = problemaClave(req.body.password, u.email);
+    if (problema) return res.status(400).json({ error: problema });
+    const hash = await bcrypt.hash(req.body.password, 10);
+    // Es temporal: la persona la cambia al entrar, y sus sesiones abiertas se cierran
+    await pool.query('UPDATE usuarios SET password_hash = ?, debe_cambiar_password = 1 WHERE id = ?', [hash, req.params.id]);
     res.json({ mensaje: 'Contraseña restablecida' });
   } catch (e) { next(e); }
 });

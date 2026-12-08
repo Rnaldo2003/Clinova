@@ -2,7 +2,6 @@
 //  CLINNOVA API — servidor principal (Node.js + Express)
 // ============================================================
 const express = require('express');
-const cors = require('cors');
 require('dotenv').config();
 
 // La clave de los tokens es obligatoria: sin ella cualquiera podría fabricar un token válido
@@ -11,14 +10,27 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
   process.exit(1);
 }
 
+// El texto de ejemplo es público (está en .env.example): con él cualquiera podría fabricar sesiones
+if (process.env.JWT_SECRET.startsWith('pon_aqui')) {
+  const aviso = 'JWT_SECRET sigue siendo el de ejemplo. Cámbialo en .env por un texto propio.';
+  if (process.env.NODE_ENV === 'production') { console.error('ERROR: ' + aviso); process.exit(1); }
+  console.warn('AVISO: ' + aviso);
+}
+
 const pool = require('./db');
+const { controlOrigen, cabeceras, leerConsulta } = require('./middleware/seguridad');
 const { conectarMongo, mongoListo, requireMongo } = require('./mongo');
 const { requireAuth, requireRol } = require('./middleware/auth');
 const bitacora = require('./middleware/bitacora');
 const { requirePermiso, requireParaCambiar } = require('./permisos');
 
 const app = express();
-app.use(cors());              // permite que el frontend llame a la API
+app.disable('x-powered-by');
+app.set('query parser', leerConsulta);
+// Detrás de un proxy (hosting con HTTPS) pon TRUST_PROXY=1 para ver la dirección real de cada visita
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+app.use(cabeceras);           // cabeceras de seguridad
+app.use(controlOrigen);       // solo las páginas permitidas pueden llamar a la API desde otra dirección
 app.use(express.json());      // entiende cuerpos JSON
 
 // Bitácora de auditoría en MongoDB (POST, PUT, PATCH, DELETE)
@@ -40,7 +52,7 @@ app.get('/api/health', async (_req, res) => {
       mongo: mongoListo() ? 'conectada' : 'desconectada',
     });
   } catch (err) {
-    res.status(500).json({ api: 'ok', db: 'error', mongo: mongoListo() ? 'conectada' : 'desconectada', detalle: pool.explicarErrorMySQL(err) });
+    res.status(500).json({ api: 'ok', db: 'error', mongo: mongoListo() ? 'conectada' : 'desconectada', detalle: pool.errorConocido(err) });
   }
 });
 
@@ -91,21 +103,29 @@ const DATOS_INVALIDOS = {
   ER_TRUNCATED_WRONG_VALUE_FOR_FIELD: 'Uno de los valores no es válido',
   ER_WARN_DATA_OUT_OF_RANGE: 'Uno de los números está fuera de rango',
   WARN_DATA_TRUNCATED: 'Uno de los valores no es válido',
+  ER_OPERAND_COLUMNS: 'Uno de los valores no es válido',
+  ER_WRONG_VALUE_COUNT_ON_ROW: 'Uno de los valores no es válido',
 };
 app.use((err, _req, res, _next) => {
   const invalido = DATOS_INVALIDOS[err.code || err.type];
   if (invalido) return res.status(400).json({ error: invalido });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'La petición es demasiado grande' });
   console.error(err);
-  res.status(500).json({ error: 'Error interno', detalle: pool.explicarErrorMySQL(err) });
+  // Al navegador no se le cuentan detalles internos; quedan en la terminal
+  res.status(500).json({ error: 'Error interno', detalle: pool.errorConocido(err) });
 });
 
 const PORT = process.env.PORT || 4000;
-require('./migraciones').migrar().catch((e) => console.error('  ERROR: Migraciones:', pool.explicarErrorMySQL(e)));
 conectarMongo(); // no bloquea: si MongoDB no está, la API arranca igual con MySQL
-require('./services/recordatorios').programar();
-app.listen(PORT, () => {
-  console.log('==============================================');
-  console.log(`  Clinnova API corriendo en http://localhost:${PORT}`);
-  console.log(`  Prueba:  http://localhost:${PORT}/api/health`);
-  console.log('==============================================');
-});
+// Primero se actualiza la base y después se atiende, para no responder con columnas faltantes
+require('./migraciones').migrar()
+  .catch((e) => console.error('  ERROR: Migraciones:', pool.explicarErrorMySQL(e)))
+  .finally(() => {
+    require('./services/recordatorios').programar();
+    app.listen(PORT, () => {
+      console.log('==============================================');
+      console.log(`  Clinnova API corriendo en http://localhost:${PORT}`);
+      console.log(`  Prueba:  http://localhost:${PORT}/api/health`);
+      console.log('==============================================');
+    });
+  });

@@ -67,6 +67,17 @@ Arriba: búsqueda de pacientes (**Ctrl + K**) y campana de notificaciones.
 - **Cobros:** son control interno; el recibo no es una factura fiscal y no se guardan datos de tarjetas.
 - **Actividad:** la bitácora registra los cambios y también quién abrió un expediente, consulta, receta, resultado o documento. El admin la ve en el expediente (pestaña *Actividad*).
 
+## Seguridad
+
+- **Contraseñas:** mínimo 8 caracteres, con letras y números; se rechazan las más comunes y las que contienen el correo.
+- **Cambio obligatorio:** las contraseñas que pone la clínica (usuario nuevo, restablecida o acceso al portal) y las inseguras, como las de prueba, deben cambiarse al entrar. Hasta entonces la API no responde nada más.
+- **Sesiones:** al cambiar o restablecer una contraseña, las sesiones abiertas antes dejan de servir.
+- **Intentos:** 5 contraseñas incorrectas por correo (o 30 desde la misma dirección) obligan a esperar 15 minutos.
+- **CORS:** el sistema que sirve la API funciona sin configurar nada. Otras direcciones se agregan en `CORS_ORIGINS`; si abres los `.html` con doble clic necesitas `CORS_PERMITIR_ARCHIVOS=1`.
+- **Para demostraciones** con las cuentas de prueba sin cambiar claves: `EXIGIR_CAMBIO_PASSWORD=0` en `.env`. No lo uses con datos reales.
+
+Antes de usarlo con pacientes reales: servirlo por **HTTPS** (con `NODE_ENV=production` y `TRUST_PROXY=1` si hay un proxy), poner un `JWT_SECRET` propio, un usuario de MySQL que no sea `root`, contraseña en MongoDB y respaldos.
+
 ## Portal de pacientes
 
 Abre **http://localhost:4000/portal.html** (o el botón "¿Eres paciente?" del login).
@@ -96,7 +107,7 @@ Los enlaces se guardan en MongoDB (colección `recuperaciones`) y MongoDB los bo
 1. Ejecuta `clinnova.sql` en MySQL Workbench.
 2. Ten MongoDB corriendo (puerto 27017).
 3. En `backend/`: `npm install`, copia `.env.example` como `.env` y pon tu contraseña de MySQL.
-4. Crea los usuarios de prueba (los del `.sql` no tienen contraseña real):
+4. Crea los usuarios de prueba (los del `.sql` no tienen contraseña real). Al entrar por primera vez se pedirá cambiar estas contraseñas:
    ```bash
    npm run crear-usuario -- admin@clinnova.hn 123456 admin
    npm run crear-usuario -- carlos.lopez@clinnova.hn 123456 medico

@@ -13,7 +13,14 @@ const C = (() => {
   const almacen = (() => {
     try { return localStorage.getItem('clinnova_token') ? localStorage : sessionStorage; } catch (_) { return null; }
   })();
-  const TOKEN = almacen ? almacen.getItem('clinnova_token') : null;
+  let TOKEN = almacen ? almacen.getItem('clinnova_token') : null;
+  // Al cambiar la contraseña la API entrega un token nuevo
+  function guardarToken(t) {
+    if (!t) return;
+    TOKEN = t;
+    try { almacen.setItem('clinnova_token', t); } catch (_) {}
+  }
+  const REGLA_CLAVE = 'Mínimo 8 caracteres, con letras y números';
 
   const $ = (sel, raiz = document) => raiz.querySelector(sel);
   const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -43,6 +50,7 @@ const C = (() => {
     if (comoArchivo && r.ok) return r.blob();
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
+      if (data.codigo === 'CAMBIAR_PASSWORD') pantallaCambio();
       const e = new Error(data.error || 'Error ' + r.status);
       e.status = r.status;
       throw e;
@@ -437,6 +445,44 @@ const C = (() => {
     aviso(`${filas.length} filas exportadas`);
   }
 
+  /* ---------------- Cambio obligatorio de contraseña ---------------- */
+  // No se puede cerrar: la API no responde nada más hasta que se cambie
+  function pantallaCambio() {
+    if ($('#cambioClave')) return;
+    $$('.modal-bg').forEach((x) => x.remove());
+    const campos = [
+      { n: 'actual', l: 'Contraseña actual', t: 'password', full: true },
+      { n: 'nueva', l: 'Nueva contraseña', t: 'password', full: true, hint: REGLA_CLAVE },
+      { n: 'repetir', l: 'Repite la nueva contraseña', t: 'password', full: true },
+    ];
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg fija'; bg.id = 'cambioClave';
+    bg.innerHTML = `<div class="modal sm" role="dialog" aria-modal="true">
+        <div class="mh"><h2>Cambia tu contraseña</h2></div>
+        <div class="mb"><p class="sub" style="margin:0 0 12px">Tu contraseña es temporal o fácil de adivinar. Crea una nueva para continuar.</p>
+          <div class="err" hidden></div><form class="form" novalidate>${campos.map((c) => campoHTML(c)).join('')}<button type="submit" hidden></button></form></div>
+        <div class="mf"><button class="btn" data-fuera>${icono('i-logout')}Cerrar sesión</button><button class="btn pri" data-ok>${icono('i-check')}Cambiar contraseña</button></div></div>`;
+    document.body.appendChild(bg);
+    const form = bg.querySelector('form'), err = bg.querySelector('.err'), boton = bg.querySelector('[data-ok]');
+    const error = (t) => { err.textContent = t; err.hidden = false; };
+    async function enviar(e) {
+      e.preventDefault();
+      err.hidden = true;
+      const [actual, nueva, repetir] = ['actual', 'nueva', 'repetir'].map((n) => form.elements[n].value);
+      if (!actual || !nueva) return error('Completa los tres campos');
+      if (nueva !== repetir) return error('Las contraseñas nuevas no coinciden');
+      boton.disabled = true;
+      try {
+        guardarToken((await api('/auth/password', { method: 'PATCH', body: { actual, nueva } })).token);
+        location.reload();
+      } catch (x) { error(x.message); boton.disabled = false; }
+    }
+    form.addEventListener('submit', enviar);
+    boton.addEventListener('click', enviar);
+    bg.querySelector('[data-fuera]').addEventListener('click', salir);
+    setTimeout(() => form.elements.actual.focus(), 30);
+  }
+
   /* ---------------- Arranque ---------------- */
   async function iniciar() {
     if (!TOKEN) return salir();
@@ -452,6 +498,7 @@ const C = (() => {
     $('#meName').textContent = titulo;
     $('#meRole').textContent = yo.especialidad || rolNombre(yo.rol);
     $('#meAv').textContent = iniciales(yo.nombre);
+    if (yo.debe_cambiar_password) { $('#view').innerHTML = ''; return pantallaCambio(); }
     // El menú solo muestra las secciones que el rol puede usar
     $$('#nav a[data-permiso]').forEach((a) => { a.hidden = !permisos[a.dataset.permiso](); });
     if (!permisos.mensajes()) $$('a[href="#/mensajes"]').forEach((a) => { a.hidden = true; });
@@ -466,7 +513,7 @@ const C = (() => {
     $, $$, esc, iniciales, avatar, colorDe, icono, vacio, cargando, aviso, fallo,
     modal, confirmar, formulario, leerForm, campoHTML, buscaPacienteHTML, montarBuscaPaciente,
     hoyISO, aFecha, fecha, fechaLarga, hora, fechaHora, hace, rolNombre, badgeEstado, estadoTexto, ESTADO_CLASE,
-    vista, ir, recargar, contadores, iniciar, exportarCSV,
+    vista, ir, recargar, contadores, iniciar, exportarCSV, guardarToken, REGLA_CLAVE,
     get rutaActual() { return rutaActual; },
   };
 })();

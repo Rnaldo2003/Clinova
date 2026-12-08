@@ -53,13 +53,14 @@ C.vista('configuracion', {
         titulo: 'Cambiar contraseña', tam: 'sm',
         campos: [
           { n: 'actual', l: 'Contraseña actual', t: 'password', req: true, full: true },
-          { n: 'nueva', l: 'Nueva contraseña', t: 'password', req: true, full: true, hint: 'Mínimo 6 caracteres' },
+          { n: 'nueva', l: 'Nueva contraseña', t: 'password', req: true, full: true, hint: C.REGLA_CLAVE },
           { n: 'repetir', l: 'Repite la nueva contraseña', t: 'password', req: true, full: true },
         ],
         textoBoton: 'Cambiar',
         async guardar(d) {
           if (d.nueva !== d.repetir) throw new Error('Las contraseñas nuevas no coinciden');
-          await api('/auth/password', { method: 'PATCH', body: { actual: d.actual, nueva: d.nueva } });
+          const r = await api('/auth/password', { method: 'PATCH', body: { actual: d.actual, nueva: d.nueva } });
+          C.guardarToken(r.token);
           C.aviso('Contraseña actualizada');
         },
       });
@@ -77,7 +78,7 @@ C.vista('configuracion', {
         { n: 'rol_id', l: 'Rol', t: 'select', req: true, ops: rolesOps },
         { n: 'especialidad_id', l: 'Especialidad', t: 'select', vacio: 'Ninguna', ops: espOps, hint: 'Solo para médicos' },
         { n: 'colegiatura', l: 'N.º de colegiación', hint: 'Solo para médicos; sale en las recetas' },
-        ...(nuevo ? [{ n: 'password', l: 'Contraseña inicial', t: 'password', req: true, hint: 'Mínimo 6 caracteres' }] : []),
+        ...(nuevo ? [{ n: 'password', l: 'Contraseña inicial', t: 'password', req: true, hint: C.REGLA_CLAVE + '. La cambiará al entrar' }] : []),
       ];
       box.innerHTML = `<div class="toolbar"><span class="sub">${lista.length} usuarios</span>
           <button class="btn pri" id="unuevo" style="margin-left:auto">${icono('i-plus')}Nuevo usuario</button></div>
@@ -110,9 +111,12 @@ C.vista('configuracion', {
         });
         if (pw && u) C.formulario({
           titulo: 'Nueva contraseña · ' + u.nombres, tam: 'sm',
-          campos: [{ n: 'password', l: 'Nueva contraseña', t: 'password', req: true, full: true, hint: 'Mínimo 6 caracteres. Compártela con el usuario.' }],
+          campos: [{ n: 'password', l: 'Nueva contraseña', t: 'password', req: true, full: true, hint: C.REGLA_CLAVE + '. Compártela con la persona; la cambiará al entrar.' }],
           textoBoton: 'Restablecer',
-          async guardar(d) { await api(`/usuarios/${u.id}/password`, { method: 'PATCH', body: d }); C.aviso('Contraseña restablecida'); },
+          async guardar(d) {
+            await api(`/usuarios/${u.id}/password`, { method: 'PATCH', body: d }); C.aviso('Contraseña restablecida');
+            if (u.id === yo.id) C.salir(); // la propia sesión deja de servir
+          },
         });
         if (ac && u) {
           const activar = ac.dataset.v === '1';

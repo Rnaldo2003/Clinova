@@ -66,6 +66,7 @@ CREATE TABLE usuarios (
   apellidos       VARCHAR(80)   NOT NULL,
   email           VARCHAR(120)  NOT NULL UNIQUE,
   password_hash   VARCHAR(255)  NOT NULL,        -- guarda SIEMPRE el hash, nunca texto plano
+  debe_cambiar_password TINYINT(1) NOT NULL DEFAULT 0,  -- contraseña temporal o insegura
   telefono        VARCHAR(30),
   colegiatura     VARCHAR(40),                   -- nº de colegiación del médico
   activo          TINYINT(1)    NOT NULL DEFAULT 1,
@@ -102,6 +103,7 @@ CREATE TABLE pacientes (
   portal_activo        TINYINT(1)    NOT NULL DEFAULT 0,
   password_hash        VARCHAR(255),
   portal_ultimo_acceso DATETIME,
+  debe_cambiar_password TINYINT(1)   NOT NULL DEFAULT 0,
   creado_en            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_pac_clinica FOREIGN KEY (clinica_id) REFERENCES clinicas(id)
 ) ENGINE=InnoDB;

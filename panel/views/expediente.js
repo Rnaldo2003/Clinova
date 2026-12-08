@@ -8,7 +8,7 @@ C.formPortal = function (p, alGuardar) {
     valores: { email: p.email || '' },
     campos: [
       { n: 'email', l: 'Correo del paciente', t: 'email', req: true, full: true, hint: 'Con este correo entrará al portal' },
-      { n: 'password', l: activo ? 'Nueva contraseña' : 'Contraseña inicial', t: 'text', req: true, full: true, hint: 'Mínimo 6 caracteres. Entrégasela al paciente; luego él puede cambiarla.' },
+      { n: 'password', l: activo ? 'Nueva contraseña' : 'Contraseña inicial', t: 'text', req: true, full: true, hint: C.REGLA_CLAVE + '. Entrégasela al paciente; la cambiará al entrar.' },
     ],
     textoBoton: activo ? 'Guardar' : 'Activar acceso',
     alAbrir(mm) {
