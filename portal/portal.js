@@ -4,7 +4,10 @@
    Usa /api/portal/* con un token de paciente (separado del personal).
    ============================================================ */
 (() => {
-  const API = location.port === '4000' ? '/api' : 'http://localhost:4000/api';
+  // Servido por la API (también por un enlace público o desde el celular) usa la misma dirección;
+  // abierto como archivo o desde otro servidor de esta computadora, apunta a localhost:4000.
+  const API = location.protocol === 'file:' || (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.port !== '4000')
+    ? 'http://localhost:4000/api' : '/api';
   const CLAVE = 'clinnova_portal_token';
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -251,15 +254,16 @@
   };
 
   async function solicitarCita() {
-    let medicos;
-    try { medicos = await api('/portal/medicos'); } catch (e) { return aviso(e.message, 'bad'); }
+    let medicos, clinica;
+    try { [medicos, clinica] = await Promise.all([api('/portal/medicos'), api('/portal/clinica')]); } catch (e) { return aviso(e.message, 'bad'); }
     const man = new Date(); man.setDate(man.getDate() + 1);
-    if (man.getDay() === 0) man.setDate(man.getDate() + 1); // domingo cerrado: proponer el lunes
+    for (let i = 0; i < 7 && !clinica.dias.includes(man.getDay()); i++) man.setDate(man.getDate() + 1); // proponer el siguiente día abierto
     const minF = `${man.getFullYear()}-${String(man.getMonth() + 1).padStart(2, '0')}-${String(man.getDate()).padStart(2, '0')}`;
     const m = modal('Solicitar cita', `
       <div class="msg" id="sm"></div>
       <div class="fl"><label>Médico</label><select class="inp" id="sMed">${medicos.map((x) => `<option value="${x.id}">${esc(x.nombre)}${x.especialidad ? ' · ' + esc(x.especialidad) : ''}</option>`).join('')}</select></div>
       <div class="fl"><label>Día</label><input class="inp" type="date" id="sFecha" min="${hoyISO()}" value="${minF}"></div>
+      <p class="muted small" style="margin:-4px 0 10px">${esc(clinica.nombre)} atiende de ${clinica.apertura} a ${clinica.cierre}.</p>
       <div class="fl"><label>Hora disponible</label><div class="slots" id="sSlots"></div></div>
       <div class="fl"><label>Motivo (opcional)</label><input class="inp" id="sMot" maxlength="200" placeholder="Ej. Control de presión"></div>
       <button class="btn pri big" id="sOk">Enviar solicitud</button>`);
@@ -300,6 +304,9 @@
   VISTAS.mensajes = async (v) => {
     v.innerHTML = `<div class="vhead"><h1>Mensajes</h1></div>
       <div class="card chat"><div class="bubs" id="bubs"><div class="cargando">Cargando…</div></div>
+        <div class="areas"><label for="marea">Mensaje para</label><select class="inp" id="marea">
+          <option value="Clinica">Mi médico (consulta de salud)</option><option value="Recepcion">Recepción (citas)</option>
+          <option value="Administrativa">Pagos y trámites</option><option value="Laboratorio">Laboratorio (resultados)</option></select></div>
         <form class="compose" id="comp"><textarea class="inp" id="txt" placeholder="Escribe tu mensaje para la clínica…" maxlength="2000"></textarea>
         <button class="btn pri" type="submit" aria-label="Enviar">${ic('i-send')}</button></form></div>`;
     let ultimo = '';
@@ -326,7 +333,7 @@
       e.preventDefault();
       const t = txt.value.trim(); if (!t) return;
       txt.disabled = true;
-      try { await api('/portal/mensajes', { method: 'POST', body: { texto: t } }); txt.value = ''; await pintar(); }
+      try { await api('/portal/mensajes', { method: 'POST', body: { texto: t, area: $('#marea').value } }); txt.value = ''; await pintar(); }
       catch (err) { aviso(err.message, 'bad'); }
       finally { txt.disabled = false; txt.focus(); }
     });

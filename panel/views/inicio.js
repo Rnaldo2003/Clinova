@@ -100,7 +100,7 @@ C.vista('inicio', {
                   ${avatar(m.paciente)}
                   <div class="mt"><div class="r"><b>${esc(m.paciente)}</b><time>${hace(m.ultima_fecha)}</time></div>
                   <p>${m.ultimo_autor === 'usuario' ? 'Tú: ' : ''}${esc(m.ultimo_texto)}</p></div>
-                  ${m.no_leidos ? '<span class="unread"></span>' : ''}
+                  ${m.mis_no_leidos ? '<span class="unread"></span>' : ''}
                 </a>`).join('') : vacio('Sin mensajes', '', 'i-msg')}
             </div>
           </div>

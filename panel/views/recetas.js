@@ -55,17 +55,18 @@ C.imprimirReceta = async function (id) {
 };
 
 // Formulario de receta (modal). paciente = {id, nombre} opcional
-C.formReceta = function ({ paciente, consultaId, alGuardar } = {}) {
+C.formReceta = function ({ paciente, consultaId, items: iniciales, notas, alergias, alGuardar } = {}) {
   let leer;
   C.formulario({
-    titulo: 'Nueva receta', tam: 'lg',
+    titulo: iniciales ? 'Repetir receta' : 'Nueva receta', tam: 'lg', valores: { notas },
     campos: [{ n: 'notas', l: 'Notas generales', full: true, ph: 'Ej. Tomar a la misma hora todos los días' }],
     textoBoton: 'Guardar receta',
     alAbrir(m) {
       const form = m.el.querySelector('form');
       form.insertAdjacentHTML('afterbegin', C.buscaPacienteHTML() + '<div class="fsec">Medicamentos</div><div class="full" id="ritems"></div>');
       C.montarBuscaPaciente(form, paciente);
-      leer = C.editorItems(form.querySelector('#ritems'));
+      leer = C.editorItems(form.querySelector('#ritems'), iniciales);
+      if (alergias) form.insertAdjacentHTML('afterbegin', `<div class="alert full" style="margin:0">${C.icono('i-alert')}<div><b>Alergias:</b> ${C.esc(alergias)}</div></div>`);
     },
     async guardar(d) {
       if (!d.paciente_id) throw new Error('Elige un paciente de la lista');
@@ -75,6 +76,15 @@ C.formReceta = function ({ paciente, consultaId, alGuardar } = {}) {
       C.aviso('Receta creada');
       if (alGuardar) alGuardar(r.id);
     },
+  });
+};
+
+// Abre una receta nueva con los mismos medicamentos de otra, para revisarla y guardarla
+C.repetirReceta = async function (id, alGuardar) {
+  const r = await C.api('/recetas/' + id);
+  C.formReceta({
+    paciente: { id: r.paciente_id, nombre: r.paciente }, items: r.items, notas: r.notas, alergias: r.alergias,
+    alGuardar: (nueva) => { if (alGuardar) alGuardar(nueva); else C.recargar(); C.imprimirReceta(nueva); },
   });
 };
 
@@ -109,6 +119,7 @@ C.vista('recetas', {
             <td class="sub">${esc(r.medico)}</td>
             <td class="acts">
               ${r.consulta_id ? `<a class="ibtn" title="Ver consulta" href="#/consultas/ver/${r.consulta_id}">${icono('i-steth')}</a>` : ''}
+              ${C.permisos.clinico() ? `<button class="ibtn" title="Repetir receta" data-rep="${r.id}">${icono('i-swap')}</button>` : ''}
               <button class="ibtn" title="Imprimir" data-print="${r.id}">${icono('i-print')}</button>
               ${puede ? `<button class="ibtn dan" title="Anular" data-del="${r.id}">${icono('i-trash')}</button>` : ''}
             </td></tr>`;
@@ -120,7 +131,8 @@ C.vista('recetas', {
     const m = C.$('#rmias'); if (m) m.addEventListener('change', rec);
     const nr = C.$('#nuevaR'); if (nr) nr.addEventListener('click', () => C.formReceta({ alGuardar: rec }));
     C.$('#rlist').addEventListener('click', async (e) => {
-      const p = e.target.closest('[data-print]'), d = e.target.closest('[data-del]');
+      const p = e.target.closest('[data-print]'), d = e.target.closest('[data-del]'), re = e.target.closest('[data-rep]');
+      if (re) C.repetirReceta(re.dataset.rep, rec).catch(C.fallo);
       if (p) C.imprimirReceta(p.dataset.print);
       if (d) {
         if (!(await C.confirmar(`¿Anular la receta #${d.dataset.del}? Esta acción no se puede deshacer.`, { si: 'Anular', peligro: true }))) return;

@@ -28,6 +28,10 @@ CREATE TABLE clinicas (
   ciudad        VARCHAR(80),
   direccion     VARCHAR(200),
   telefono      VARCHAR(30),
+  hora_apertura TIME          NOT NULL DEFAULT '08:00:00',
+  hora_cierre   TIME          NOT NULL DEFAULT '17:00:00',
+  intervalo_min INT           NOT NULL DEFAULT 30,             -- separación entre horarios que se ofrecen
+  dias_atencion VARCHAR(20)   NOT NULL DEFAULT '1,2,3,4,5,6',  -- 0 = domingo
   activo        TINYINT(1)    NOT NULL DEFAULT 1,
   creado_en     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -373,6 +377,25 @@ CREATE TABLE movimientos_inventario (
 
 SET FOREIGN_KEY_CHECKS = 1;
 
+-- Plantillas de consulta
+CREATE TABLE plantillas_consulta (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  creado_por   INT,
+  nombre       VARCHAR(100)  NOT NULL,
+  compartida   TINYINT(1)    NOT NULL DEFAULT 0,
+  motivo       VARCHAR(255),
+  historia     TEXT,
+  exploracion  TEXT,
+  diagnostico  VARCHAR(255),
+  cie10        VARCHAR(10),
+  tratamiento  TEXT,
+  indicaciones TEXT,
+  seg_dias     INT,
+  medicamentos TEXT,
+  creado_en    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_plantilla_usr FOREIGN KEY (creado_por) REFERENCES usuarios(id)
+) ENGINE=InnoDB;
+
 -- ============================================================
 --  DATOS DE EJEMPLO (coinciden con el dashboard de Clinnova)
 -- ============================================================
@@ -464,6 +487,11 @@ INSERT INTO signos_vitales (paciente_id, tomado_por, peso_kg, talla_cm, temperat
   (2,2,71.5,158,36.5,134,86,74,98,NOW() - INTERVAL 7 DAY),
   (1,2,78.0,175,38.5,120,78,92,97,NOW() - INTERVAL 40 DAY),
   (5,2,84.0,170,36.7,130,84,70,97,NOW() - INTERVAL 3 DAY);
+
+-- Plantillas de consulta de ejemplo (compartidas con todo el personal médico)
+INSERT INTO plantillas_consulta (creado_por, nombre, compartida, motivo, exploracion, diagnostico, cie10, tratamiento, indicaciones, seg_dias, medicamentos) VALUES
+  (1,'Control de presión arterial',1,'Control de presión arterial','PA ___/___, FC ___ lpm. Sin edema.','Hipertensión esencial','I10','Continuar tratamiento','Dieta baja en sal, caminar 30 min diarios',60,'[{"medicamento":"Losartán","dosis":"50 mg","frecuencia":"1 vez al día","duracion":"30 días","indicaciones":"En la mañana"}]'),
+  (1,'Faringitis aguda',1,'Dolor de garganta y fiebre','Faringe hiperémica, sin placas.','Faringitis aguda','J02.9','Manejo sintomático','Líquidos abundantes y reposo',NULL,'[{"medicamento":"Acetaminofén","dosis":"500 mg","frecuencia":"cada 8 horas","duracion":"5 días","indicaciones":"Si hay fiebre o dolor"}]');
 
 -- ============================================================
 --  Consultas rápidas de verificación (descomenta para probar):

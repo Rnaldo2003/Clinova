@@ -2,6 +2,8 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { notificar } = require('../services/notificar');
+const { horariosLibres } = require('../services/clinica');
+const { esFecha, esId } = require('../utiles');
 
 const ESTADOS = ['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'];
 const TIPOS = ['Consulta general', 'Control', 'Seguimiento', 'Primera consulta', 'Resultado de laboratorio', 'Otro'];
@@ -45,6 +47,15 @@ router.get('/', async (req, res, next) => {
       params
     );
     res.json(rows);
+  } catch (e) { next(e); }
+});
+
+// Horarios libres de un médico. ?medico_id=&fecha=AAAA-MM-DD&duracion=&excluir=<id de la cita que se mueve>
+router.get('/disponibilidad', async (req, res, next) => {
+  try {
+    const { medico_id, fecha, duracion, excluir } = req.query;
+    if (!esId(medico_id) || !esFecha(fecha)) return res.status(400).json({ error: 'medico_id y fecha son obligatorios' });
+    res.json(await horariosLibres(medico_id, fecha, { duracion, excluir }));
   } catch (e) { next(e); }
 });
 

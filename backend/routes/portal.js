@@ -15,12 +15,14 @@ const { limitarLogin, limitarCambioClave } = require('../middleware/limite');
 const { problemaClave, exigirCambio, huella } = require('../services/claves');
 const { notificar, notificarRoles } = require('../services/notificar');
 const archivos = require('../services/archivos');
+const { esFecha } = require('../utiles');
+const { datosClinica, horariosLibres, aMin, diaSemana } = require('../services/clinica');
+const { AREAS, avisarMensaje } = require('../services/mensajeria');
 const { datosConstancia, datosReferencia } = require('../services/certificados');
 
 const HASH_VACIO = bcrypt.hashSync(require('crypto').randomBytes(16).toString('hex'), 10);
 const firmar = (id, hash) => jwt.sign({ id, tipo: 'paciente', v: huella(hash) }, JWT_SECRET, { expiresIn: '8h' });
 
-const HORARIO = { inicio: 8 * 60, fin: 17 * 60, paso: 30 }; // 08:00 a 17:00, cada 30 min
 
 // ---------- Iniciar sesión (pública) ----------
 router.post('/login', limitarLogin(), async (req, res, next) => {
@@ -120,6 +122,11 @@ router.get('/citas', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Datos y horario de la clínica
+router.get('/clinica', async (_req, res, next) => {
+  try { res.json(await datosClinica()); } catch (e) { next(e); }
+});
+
 // Médicos con los que se puede pedir cita
 router.get('/medicos', async (_req, res, next) => {
   try {
@@ -131,30 +138,13 @@ router.get('/medicos', async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
-const aHora = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
-const esFechaValida = (f) => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));
 
 // Horarios libres de un médico en un día. ?medico_id=&fecha=AAAA-MM-DD
 router.get('/disponibilidad', async (req, res, next) => {
   try {
     const { medico_id, fecha } = req.query;
-    if (!medico_id || !esFechaValida(fecha)) return res.status(400).json({ error: 'medico_id y fecha son obligatorios' });
-    const [ocupadas] = await pool.query(
-      `SELECT TIME_TO_SEC(hora_inicio) DIV 60 AS ini,
-              TIME_TO_SEC(COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00'))) DIV 60 AS fin
-         FROM citas WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')`, [medico_id, fecha]);
-    const ahora = new Date();
-    const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
-    const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
-    const libres = [];
-    for (let m = HORARIO.inicio; m < HORARIO.fin; m += HORARIO.paso) {
-      const h = aHora(m);
-      if (ocupadas.some((o) => Number(o.ini) < m + HORARIO.paso && Number(o.fin) > m)) continue;
-      if (fecha === hoy && m <= minAhora + 60) continue; // hoy, solo con 1 h de anticipación
-      libres.push(h);
-    }
-    const dia = new Date(fecha + 'T12:00:00').getDay();
-    res.json({ fecha, horarios: dia === 0 ? [] : libres }); // domingo cerrado
+    if (!medico_id || !esFecha(fecha)) return res.status(400).json({ error: 'medico_id y fecha son obligatorios' });
+    res.json(await horariosLibres(medico_id, fecha, { anticipacion: 60 })); // hoy, solo con 1 h de anticipación
   } catch (e) { next(e); }
 });
 
@@ -162,16 +152,17 @@ router.get('/disponibilidad', async (req, res, next) => {
 router.post('/citas', async (req, res, next) => {
   try {
     const b = req.body;
-    if (!b.medico_id || !esFechaValida(b.fecha) || !/^\d{2}:\d{2}/.test(String(b.hora_inicio || ''))) {
+    if (!b.medico_id || !esFecha(b.fecha) || !/^\d{2}:\d{2}/.test(String(b.hora_inicio || ''))) {
       return res.status(400).json({ error: 'Elige médico, fecha y hora' });
     }
     const hora = String(b.hora_inicio).slice(0, 5);
-    const min = Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
-    if (min < HORARIO.inicio || min >= HORARIO.fin || min % HORARIO.paso) {
+    const min = aMin(hora);
+    const clinica = await datosClinica();
+    if (min < aMin(clinica.apertura) || min + clinica.intervalo > aMin(clinica.cierre) || (min - aMin(clinica.apertura)) % clinica.intervalo) {
       return res.status(400).json({ error: 'Esa hora está fuera del horario de atención' });
     }
     if (new Date(`${b.fecha}T${hora}:00`) <= new Date()) return res.status(400).json({ error: 'Elige una fecha y hora futura' });
-    if (new Date(b.fecha + 'T12:00:00').getDay() === 0) return res.status(400).json({ error: 'Los domingos la clínica está cerrada' });
+    if (!clinica.dias.includes(diaSemana(b.fecha))) return res.status(400).json({ error: 'Ese día la clínica está cerrada' });
 
     const [[med]] = await pool.query(
       `SELECT u.id FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = ? AND r.nombre = 'medico' AND u.activo = 1`, [b.medico_id]);
@@ -184,15 +175,15 @@ router.post('/citas', async (req, res, next) => {
 
     const [choque] = await pool.query(
       `SELECT id FROM citas WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')
-          AND hora_inicio < ADDTIME(?, '00:30:00') AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > ?`,
-      [b.medico_id, b.fecha, hora + ':00', hora + ':00']);
+          AND hora_inicio < ADDTIME(?, SEC_TO_TIME(? * 60)) AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > ?`,
+      [b.medico_id, b.fecha, hora + ':00', clinica.intervalo, hora + ':00']);
     if (choque.length) return res.status(409).json({ error: 'Ese horario se acaba de ocupar. Elige otro.' });
 
     const motivo = b.motivo ? String(b.motivo).slice(0, 255) : null;
     const [r] = await pool.query(
-      `INSERT INTO citas (clinica_id, paciente_id, medico_id, fecha, hora_inicio, tipo, estado, motivo, notas)
-       VALUES (1, ?, ?, ?, ?, 'Consulta general', 'Pendiente', ?, 'Solicitada desde el portal de pacientes')`,
-      [req.paciente.id, b.medico_id, b.fecha, hora + ':00', motivo]);
+      `INSERT INTO citas (clinica_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin, tipo, estado, motivo, notas)
+       VALUES (1, ?, ?, ?, ?, ADDTIME(?, SEC_TO_TIME(? * 60)), 'Consulta general', 'Pendiente', ?, 'Solicitada desde el portal de pacientes')`,
+      [req.paciente.id, b.medico_id, b.fecha, hora + ':00', hora + ':00', clinica.intervalo, motivo]);
 
     const [[p]] = await pool.query('SELECT nombres, apellidos FROM pacientes WHERE id = ?', [req.paciente.id]);
     const aviso = {
@@ -343,7 +334,6 @@ router.post('/mensajes', requireMongo, async (req, res, next) => {
   try {
     const texto = typeof req.body.texto === 'string' ? req.body.texto.trim() : '';
     if (!texto || texto.length > 2000) return res.status(400).json({ error: 'Escribe un mensaje (máx. 2000 caracteres)' });
-    const AREAS = ['Administrativa', 'Clinica', 'Laboratorio', 'Recepcion'];
     const area = AREAS.includes(req.body.area) ? req.body.area : 'Clinica';
     const [[p]] = await pool.query('SELECT nombres, apellidos FROM pacientes WHERE id = ?', [req.paciente.id]);
     const nombre = `${p.nombres} ${p.apellidos}`;
@@ -351,7 +341,7 @@ router.post('/mensajes', requireMongo, async (req, res, next) => {
       paciente_id: req.paciente.id, autor: { tipo: 'paciente', id: req.paciente.id, nombre },
       texto, area, leido: false, leido_paciente: true,
     });
-    await notificarRoles(['medico', 'recepcion', 'admin'], {
+    await avisarMensaje(req.paciente.id, area, {
       tipo: 'Mensaje', titulo: `Nuevo mensaje de ${nombre}`, descripcion: texto.slice(0, 120),
       datos: { paciente_id: req.paciente.id, mensaje_id: String(msg._id) },
     });

@@ -3,7 +3,10 @@
    El login usa la API real y las pantallas muestran los datos de la base.
    Si la API no está disponible, entra en modo demo con datos de ejemplo (los de clinnova.sql). */
 
-const API = location.port === '4000' ? '/api' : 'http://localhost:4000/api';
+// Servido por la API (también por un enlace público o desde el celular) usa la misma dirección;
+// abierto como archivo o desde otro servidor de esta computadora, apunta a localhost:4000.
+const API = location.protocol === 'file:' || (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.port !== '4000')
+  ? 'http://localhost:4000/api' : '/api';
 const $ = (s, el = document) => el.querySelector(s);
 
 /* ---------- Datos de demostración (mismos del clinnova.sql) ---------- */
@@ -141,11 +144,12 @@ async function cargarDatos(ruta, arg) {
   if (!yo) {
     yo = await api('/auth/me');
     if (yo.debe_cambiar_password) return; // no se puede cargar nada más hasta cambiarla
+    const clin = await api('/ajustes/clinica').catch(() => null);
     const partes = yo.nombre.split(' ');
     MEDICO = {
       nombre: esc((yo.rol === 'medico' ? 'Dr. ' : '') + yo.nombre),
       corto: esc(yo.rol === 'medico' ? 'Dr. ' + partes[partes.length - 1] : partes[0]),
-      rol: esc(yo.especialidad || yo.rol), colegiatura: '', email: esc(yo.email), clinica: 'Clínica San Pedro · Tegucigalpa',
+      rol: esc(yo.especialidad || yo.rol), colegiatura: '', email: esc(yo.email), clinica: esc(clin ? [clin.nombre, clin.ciudad].filter(Boolean).join(' · ') : 'Clinnova'),
     };
   }
   if (yo.debe_cambiar_password) return;
@@ -174,7 +178,7 @@ async function cargarDatos(ruta, arg) {
   convs.forEach((c) => {
     if (!pac(c.paciente_id)) ponerPaciente(aPaciente({ id: c.paciente_id, nombre: c.paciente }));
     CHATS[c.paciente_id] = [{ d: c.ultimo_autor === 'usuario' ? 'out' : 'in', t: esc(c.ultimo_texto) }];
-    if (c.no_leidos) NO_LEIDOS[c.paciente_id] = c.no_leidos;
+    if (c.mis_no_leidos) NO_LEIDOS[c.paciente_id] = c.mis_no_leidos;
   });
 
   const id = Number(arg);

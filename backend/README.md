@@ -125,6 +125,17 @@ Una consulta nueva (`POST /api/consultas`) también acepta `seguimiento: { fecha
 
 Los permisos de cada rol están en `permisos.js`.
 
+### Ajustes, plantillas y horarios
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET · PUT | `/api/ajustes/clinica` | Datos y horario (leer: personal; cambiar: admin). Body: `nombre`, `ciudad?`, `direccion?`, `telefono?`, `apertura`, `cierre`, `intervalo`, `dias` (0 = domingo) |
+| GET · POST · PUT | `/api/ajustes/servicios`, `/:id` | Solo admin. Body: `nombre`, `duracion_min`, `precio`, `activo?` |
+| GET · POST · PUT · DELETE | `/api/ajustes/especialidades`, `/:id` | Solo admin |
+| GET · POST · PUT · DELETE | `/api/plantillas`, `/:id` | Plantillas de consulta. Body: `nombre`, `compartida`, campos de la consulta, `seg_dias?`, `items?` |
+| GET  | `/api/citas/disponibilidad?medico_id=&fecha=&duracion=&excluir=` | Horarios libres de un médico |
+| GET  | `/api/portal/clinica` | Datos y horario para el portal |
+
 ### Contraseñas y sesiones
 
 - `POST /api/auth/login` y `/api/portal/login` indican `debe_cambiar_password`. Si es `true`, el resto de rutas responde **403** con `codigo: "CAMBIAR_PASSWORD"` (solo quedan `/auth/me`, `/auth/password`, `/portal/yo` y `/portal/password`).
@@ -226,6 +237,8 @@ backend/
 │   ├── recordatorios.js # avisos de citas
 │   ├── archivos.js      # documentos subidos
 │   ├── claves.js        # reglas de contraseñas
+│   ├── clinica.js       # datos de la clínica y horarios libres
+│   ├── mensajeria.js    # reparto de mensajes por área
 │   └── certificados.js  # consultas de constancias y referencias
 ├── uploads/             # documentos de pacientes (NO se sube a git)
 ├── permisos.js          # qué puede hacer cada rol
@@ -255,6 +268,8 @@ backend/
     ├── documentos.js
     ├── certificados.js
     ├── recordatorios.js
+    ├── ajustes.js        # clínica, servicios y especialidades
+    ├── plantillas.js
     ├── usuarios.js       # solo admin
     ├── catalogos.js      # listas para formularios
     ├── portal.js         # portal de pacientes

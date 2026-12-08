@@ -3,9 +3,7 @@ const router = require('express').Router();
 const mongoose = require('mongoose');
 const pool = require('../db');
 const Mensaje = require('../models/Mensaje');
-const { notificarRoles } = require('../services/notificar');
-
-const AREAS = ['Administrativa', 'Clinica', 'Laboratorio', 'Recepcion'];
+const { AREAS, areasDe, filtroAreas, avisarMensaje } = require('../services/mensajeria');
 
 // Busca el paciente activo en MySQL; devuelve null si no existe
 async function buscarPaciente(id) {
@@ -19,19 +17,25 @@ function validarTexto(texto) {
 }
 
 // Lista de conversaciones: una por paciente, con el último mensaje y cuántos no leídos tiene
-router.get('/', async (_req, res, next) => {
+// Cada conversación indica las áreas que escribió el paciente y cuántos pendientes son de mi área
+router.get('/', async (req, res, next) => {
   try {
+    const mias = areasDe(req.usuario.rol);
     // Últimos 2000 mensajes, del más reciente al más antiguo; se agrupan por paciente
-    const msgs = await Mensaje.find({}, 'paciente_id texto autor.tipo creado_en leido')
+    const msgs = await Mensaje.find({}, 'paciente_id texto autor.tipo creado_en leido area')
       .sort({ creado_en: -1 }).limit(2000).lean();
     const porPaciente = new Map();
     for (const m of msgs) {
       let c = porPaciente.get(m.paciente_id);
       if (!c) {
-        c = { _id: m.paciente_id, ultimo_texto: m.texto, ultimo_autor: m.autor.tipo, ultima_fecha: m.creado_en, no_leidos: 0 };
+        c = { _id: m.paciente_id, ultimo_texto: m.texto, ultimo_autor: m.autor.tipo, ultima_fecha: m.creado_en, no_leidos: 0, mis_no_leidos: 0, area: null, areas: new Set() };
         porPaciente.set(m.paciente_id, c);
       }
-      if (m.autor.tipo === 'paciente' && !m.leido) c.no_leidos++;
+      if (m.autor.tipo !== 'paciente') continue;
+      const area = m.area || 'Clinica';
+      c.areas.add(area);
+      if (!c.area) c.area = area; // la del mensaje más reciente del paciente
+      if (!m.leido) { c.no_leidos++; if (mias.includes(area)) c.mis_no_leidos++; }
     }
     const conv = [...porPaciente.values()]; // ya quedan ordenadas por el mensaje más reciente
     if (!conv.length) return res.json([]);
@@ -48,6 +52,11 @@ router.get('/', async (_req, res, next) => {
       ultimo_autor: c.ultimo_autor,
       ultima_fecha: c.ultima_fecha,
       no_leidos: c.no_leidos,
+      mis_no_leidos: c.mis_no_leidos,
+      area: c.area || 'Clinica',
+      areas: [...c.areas],
+      // en "Mi área": lo último que escribió el paciente es mío, o me queda algo sin leer
+      de_mi_area: !c.areas.size || mias.includes(c.area) || c.mis_no_leidos > 0,
     })));
   } catch (e) { next(e); }
 });
@@ -63,13 +72,13 @@ router.get('/paciente/:pacienteId', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Marcar como leídos todos los mensajes del paciente en esa conversación
+// Marcar como leídos los mensajes del paciente que son de mi área (los demás los atiende quien corresponde)
 router.patch('/paciente/:pacienteId/leidos', async (req, res, next) => {
   try {
     const pid = Number(req.params.pacienteId);
     if (!Number.isInteger(pid)) return res.status(400).json({ error: 'pacienteId inválido' });
     const r = await Mensaje.updateMany(
-      { paciente_id: pid, 'autor.tipo': 'paciente', leido: false }, { $set: { leido: true } });
+      { paciente_id: pid, 'autor.tipo': 'paciente', leido: false, ...filtroAreas(areasDe(req.usuario.rol)) }, { $set: { leido: true } });
     res.json({ mensaje: 'Mensajes marcados como leídos', actualizados: r.modifiedCount });
   } catch (e) { next(e); }
 });
@@ -85,10 +94,12 @@ router.post('/', async (req, res, next) => {
     if (!pac) return res.status(404).json({ error: 'Paciente no encontrado' });
 
     const [[u]] = await pool.query('SELECT nombres, apellidos FROM usuarios WHERE id = ?', [req.usuario.id]);
+    // Si no se indica, la respuesta va en el área de lo último que escribió el paciente
+    const ultimo = area ? null : await Mensaje.findOne({ paciente_id: pac.id, 'autor.tipo': 'paciente' }, 'area').sort({ creado_en: -1 }).lean();
     const msg = await Mensaje.create({
       paciente_id: pac.id,
       autor: { tipo: 'usuario', id: req.usuario.id, nombre: u ? `${u.nombres} ${u.apellidos}` : 'Clínica' },
-      texto, area, adjunto, leido: true,
+      texto, area: area || (ultimo && ultimo.area) || 'Clinica', adjunto, leido: true,
     });
     res.status(201).json(msg);
   } catch (e) { next(e); }
@@ -109,7 +120,7 @@ router.post('/entrante', async (req, res, next) => {
     const msg = await Mensaje.create({
       paciente_id: pac.id, autor: { tipo: 'paciente', id: pac.id, nombre }, texto, area, leido_paciente: true,
     });
-    await notificarRoles(['medico', 'recepcion', 'admin'], {
+    await avisarMensaje(pac.id, area || 'Clinica', {
       tipo: 'Mensaje', titulo: `Nuevo mensaje de ${nombre}`,
       descripcion: texto.slice(0, 120), datos: { paciente_id: pac.id, mensaje_id: String(msg._id) },
     });

@@ -304,8 +304,10 @@ const msg=document.getElementById('msg');
 function showMsg(text,type){ msg.textContent=text; msg.className='msg show '+type; }
 
 // login contra el backend
-// Si el login se abre desde la API (http://localhost:4000) usa la misma dirección
-const API = location.port === '4000' ? '/api' : 'http://localhost:4000/api';
+// Servido por la API (también por un enlace público o desde el celular) usa la misma dirección;
+// abierto como archivo o desde otro servidor de esta computadora, apunta a localhost:4000.
+const API = location.protocol === 'file:' || (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.port !== '4000')
+  ? 'http://localhost:4000/api' : '/api';
 document.getElementById('loginForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const d=T[lang];

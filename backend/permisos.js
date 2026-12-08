@@ -22,6 +22,8 @@ const PERMISOS = {
   docsCompartir:    [...ADMIN, 'medico'],                              // mostrar un documento al paciente
   certEmitir:       [...ADMIN, 'medico'],                              // constancias, incapacidades y referencias
   recordatorios:    [...ADMIN, 'recepcion'],
+  ajustes:          [...ADMIN],                                        // datos de la clínica, servicios y especialidades
+  plantillas:       [...ADMIN, 'medico'],                              // crear plantillas de consulta
 };
 
 const puede = (usuario, permiso) => Boolean(usuario) && PERMISOS[permiso].includes(usuario.rol);

@@ -6,6 +6,8 @@ C.vista('mensajes', {
     const { api, esc, icono, avatar, vacio, hace, hora, fecha } = C;
     let actual = params[0] ? Number(params[0]) : null;
     let convs = [];
+    const AREA = { Clinica: 'Clínica', Administrativa: 'Administrativa', Laboratorio: 'Laboratorio', Recepcion: 'Recepción' };
+    let soloMias = !C.permisos.admin(); // cada rol empieza viendo lo que le toca responder
 
     el.innerHTML = `
       <div class="vhead"><div><h1>Mensajes</h1><p>Conversaciones con pacientes</p></div>
@@ -21,14 +23,23 @@ C.vista('mensajes', {
         el.querySelector('.chat').outerHTML = `<div class="card">${vacio('Mensajes no disponibles', e.status === 503 ? 'MongoDB no está corriendo. Inícialo y recarga la página.' : e.message, 'i-msg')}</div>`;
         return false;
       }
-      C.$('#convs').innerHTML = convs.length ? convs.map((c) => `
+      pintarConvs();
+      return true;
+    }
+
+    function pintarConvs() {
+      const lista = soloMias ? convs.filter((c) => c.de_mi_area || c.paciente_id === actual) : convs;
+      const filtro = C.permisos.admin() ? '' : `<div class="chips" style="padding:10px 12px;border-bottom:1px solid var(--line-2)">
+        <button class="chip ${soloMias ? 'on' : ''}" data-mias="1">Mi área</button><button class="chip ${soloMias ? '' : 'on'}" data-mias="">Todas (${convs.length})</button></div>`;
+      const pendientes = (c) => c.mis_no_leidos; // solo se cuentan los de mi área
+      C.$('#convs').innerHTML = filtro + (lista.length ? lista.map((c) => `
         <div class="conv ${c.paciente_id === actual ? 'on' : ''}" data-p="${c.paciente_id}">
           ${avatar(c.paciente)}
           <div class="t"><div class="r"><b>${esc(c.paciente)}</b><time>${hace(c.ultima_fecha)}</time></div>
-            <p>${c.ultimo_autor === 'usuario' ? 'Tú: ' : ''}${esc(c.ultimo_texto)}</p></div>
-          ${c.no_leidos ? `<span class="cnt">${c.no_leidos}</span>` : ''}
-        </div>`).join('') : vacio('Sin conversaciones', '', 'i-msg');
-      return true;
+            <p>${c.ultimo_autor === 'usuario' ? 'Tú: ' : ''}${esc(c.ultimo_texto)}</p>
+            <span class="tag b-blue">${esc(AREA[c.area] || c.area)}</span></div>
+          ${pendientes(c) ? `<span class="cnt">${pendientes(c)}</span>` : ''}
+        </div>`).join('') : vacio(convs.length ? 'Nada pendiente de tu área' : 'Sin conversaciones', convs.length ? 'En "Todas" están las demás.' : '', 'i-msg'));
     }
 
     async function abrir(pid) {
@@ -48,7 +59,7 @@ C.vista('mensajes', {
         return `${sep}<div class="bub ${mio ? 'out' : 'in'}" ${puedoBorrar ? `data-m="${m._id}" title="Doble clic para borrar"` : ''}>
           ${mio ? `<div class="who">${esc(m.autor.nombre)}</div>` : ''}${esc(m.texto)}
           ${m.adjunto && m.adjunto.nombre ? `<div class="att">${icono('i-file')}${esc(m.adjunto.nombre)}${m.adjunto.tamano_kb ? ` · ${m.adjunto.tamano_kb} KB` : ''}</div>` : ''}
-          <time>${hora(m.creado_en)}${m.area ? ' · ' + esc(m.area) : ''}${visto}</time></div>`;
+          <time>${hora(m.creado_en)}${m.area ? ' · ' + esc(AREA[m.area] || m.area) : ''}${visto}</time></div>`;
       }).join('');
       C.$('#thread').innerHTML = `
         <div class="thead">${avatar(nombre)}<div><b>${esc(nombre)}</b><span class="sub">${esc(p.expediente_no || '')} · ${esc(p.telefono || 'sin teléfono')}</span></div>
@@ -68,10 +79,11 @@ C.vista('mensajes', {
 
       // Marca como leídos los mensajes del paciente
       const conv = convs.find((c) => c.paciente_id === actual);
-      if (conv && conv.no_leidos) {
+      if (conv && conv.mis_no_leidos) {
         await api(`/mensajes/paciente/${actual}/leidos`, { method: 'PATCH' }).catch(() => {});
-        conv.no_leidos = 0;
-        const cnt = C.$(`.conv[data-p="${actual}"] .cnt`); if (cnt) cnt.remove();
+        conv.no_leidos -= conv.mis_no_leidos;
+        conv.mis_no_leidos = 0;
+        pintarConvs();
         C.contadores();
       }
 
@@ -90,7 +102,7 @@ C.vista('mensajes', {
         titulo: 'Mensaje recibido de ' + nombre,
         campos: [
           { n: 'texto', l: '¿Qué escribió el paciente?', t: 'textarea', req: true },
-          { n: 'area', l: 'Área', t: 'select', ops: ['Clinica', 'Administrativa', 'Laboratorio', 'Recepcion'].map((a) => [a, a.replace('Clinica', 'Clínica').replace('Recepcion', 'Recepción')]) },
+          { n: 'area', l: 'Área', t: 'select', ops: Object.entries(AREA), hint: 'Decide a quién se avisa' },
         ],
         textoBoton: 'Registrar',
         async guardar(d) { await api('/mensajes/entrante', { method: 'POST', body: { ...d, paciente_id: actual } }); C.aviso('Mensaje registrado; se avisó al personal'); await cargarConvs(); await abrir(actual); C.contadores(); },
@@ -102,7 +114,11 @@ C.vista('mensajes', {
       });
     }
 
-    C.$('#convs').addEventListener('click', (e) => { const c = e.target.closest('.conv'); if (c) abrir(c.dataset.p).catch(C.fallo); });
+    C.$('#convs').addEventListener('click', (e) => {
+      const f = e.target.closest('[data-mias]');
+      if (f) { soloMias = Boolean(f.dataset.mias); return pintarConvs(); }
+      const c = e.target.closest('.conv'); if (c) abrir(c.dataset.p).catch(C.fallo);
+    });
     C.$('#nuevaM').addEventListener('click', () => {
       const m = C.modal({ titulo: 'Nueva conversación', tam: 'sm', cuerpo: `<div class="form">${C.buscaPacienteHTML()}</div>` });
       C.montarBuscaPaciente(m.el);

@@ -107,6 +107,7 @@ C.vista('consultas', {
         <div class="card"><div class="cb" style="padding:18px">
           <div class="err" hidden></div>
           <form class="form" id="kform" novalidate>
+            <div class="full" id="kplant"></div>
             ${C.campoHTML({ n: 'motivo', l: 'Motivo de consulta', full: true, req: true }, cita && cita.motivo)}
             ${C.campoHTML({ n: 'historia', l: 'Historia de la enfermedad actual', t: 'textarea' })}
             ${C.campoHTML({ n: 'exploracion', l: 'Exploración física', t: 'textarea', ph: sv ? `PA ${sv.presion_sistolica ?? '—'}/${sv.presion_diastolica ?? '—'}, FC ${sv.frecuencia_cardiaca ?? '—'}, T ${sv.temperatura_c ?? '—'} °C…` : '' })}
@@ -115,6 +116,7 @@ C.vista('consultas', {
             ${C.campoHTML({ n: 'tratamiento', l: 'Tratamiento', t: 'textarea' })}
             ${C.campoHTML({ n: 'indicaciones', l: 'Indicaciones para el paciente', t: 'textarea' })}
             <div class="fsec">Receta (opcional)</div>
+            ${h.recetas.length ? `<div class="full"><button type="button" class="btn sm" id="krepetir">${icono('i-swap')}Repetir la última receta (${fecha(h.recetas[0].fecha)})</button></div>` : ''}
             <div class="full" id="kitems"></div>
             ${C.campoHTML({ n: 'notas_receta', l: 'Notas de la receta', full: true })}
             <div class="fsec">Seguimiento (opcional)</div>
@@ -148,7 +150,32 @@ C.vista('consultas', {
         </div>
       </div>`;
 
-    const leerItems = C.editorItems(C.$('#kitems'));
+    let leerItems = C.editorItems(C.$('#kitems'));
+    const ponerItems = (items) => { leerItems = C.editorItems(C.$('#kitems'), items); };
+    const rep = C.$('#krepetir');
+    if (rep) rep.addEventListener('click', async () => {
+      if (leerItems().length && !(await C.confirmar('¿Reemplazar los medicamentos escritos por los de la última receta?', { si: 'Reemplazar' }))) return;
+      ponerItems(h.recetas[0].items);
+      C.$('#kform [name=notas_receta]').value = h.recetas[0].notas || '';
+      if (p.alergias) C.aviso('Revisa las alergias del paciente antes de guardar', 'bad');
+    });
+
+    C.barraPlantillas(C.$('#kplant'), {
+      leer: () => ({ ...C.leerForm(C.$('#kform')), items: leerItems(), seg_dias: C.$('#kform [name=seg_dias]').value || null }),
+      async aplicar(t) {
+        const campo = (n) => C.$(`#kform [name=${n}]`);
+        const pisa = C.CAMPOS_PLANTILLA.some((c) => t[c.n] && campo(c.n).value.trim() && campo(c.n).value.trim() !== t[c.n])
+          || (t.items.length && leerItems().length);
+        if (pisa && !(await C.confirmar('La plantilla reemplaza parte de lo que ya escribiste. ¿Continuar?', { si: 'Usar plantilla' }))) return;
+        C.CAMPOS_PLANTILLA.forEach((c) => { if (t[c.n]) campo(c.n).value = t[c.n]; });
+        if (t.items.length) { ponerItems(t.items); if (p.alergias) C.aviso('Revisa las alergias del paciente antes de guardar', 'bad'); }
+        if (t.seg_dias) {
+          const s = campo('seg_dias');
+          if (![...s.options].some((o) => o.value === String(t.seg_dias))) s.add(new Option(`En ${t.seg_dias} días`, t.seg_dias));
+          s.value = String(t.seg_dias);
+        }
+      },
+    }).catch(C.fallo);
     const boton = C.$('#kguardar');
     boton.addEventListener('click', async () => {
       const errBox = el.querySelector('.err');
@@ -191,13 +218,14 @@ C.vista('consultas', {
         </div></div>
         <div class="card"><div class="ch"><h3>${icono('i-pill')}Recetas de esta consulta</h3></div>
           <div class="cb">${k.recetas.length ? k.recetas.map((r) => `<div style="padding:10px 0;border-bottom:1px solid var(--line-2)">
-            <div style="display:flex;align-items:center"><b>Receta #${r.id}</b><button class="btn sm ghost" style="margin-left:auto" data-print="${r.id}">${icono('i-print')}Imprimir</button></div>
+            <div style="display:flex;align-items:center"><b>Receta #${r.id}</b><span style="margin-left:auto"></span>${C.permisos.clinico() ? `<button class="btn sm ghost" data-repetir="${r.id}">${icono('i-swap')}Repetir</button>` : ''}<button class="btn sm ghost" data-print="${r.id}">${icono('i-print')}Imprimir</button></div>
             ${r.items.map((i) => `<div class="sub" style="margin-top:4px"><b style="color:var(--ink)">${esc(i.medicamento)}</b> ${esc([i.dosis, i.frecuencia, i.duracion].filter(Boolean).join(' · '))}</div>`).join('')}
           </div>`).join('') : C.vacio('Sin recetas', '', 'i-pill')}</div>
         </div>
       </div>`;
     // En cada botón y no en `el`: `el` no se reemplaza y los avisos de clic se irían acumulando
     el.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => C.imprimirReceta(b.dataset.print)));
+    el.querySelectorAll('[data-repetir]').forEach((b) => b.addEventListener('click', () => C.repetirReceta(b.dataset.repetir).catch(C.fallo)));
     const be = C.$('#kedit');
     if (be) be.addEventListener('click', () => C.formulario({
       titulo: 'Editar consulta', tam: 'lg', valores: k,

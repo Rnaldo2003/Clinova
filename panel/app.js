@@ -6,9 +6,10 @@
    Cada sección vive en panel/views/<nombre>.js y se registra con C.vista()
    ============================================================ */
 const C = (() => {
-  // Si el panel se abre desde la API (http://localhost:4000) usa la misma dirección;
-  // si se abre como archivo o desde otro servidor, apunta a localhost:4000.
-  const API = location.port === '4000' ? '/api' : 'http://localhost:4000/api';
+  // Servido por la API (también por un enlace público o desde el celular) usa la misma dirección;
+  // abierto como archivo o desde otro servidor de esta computadora, apunta a localhost:4000.
+  const API = location.protocol === 'file:' || (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.port !== '4000')
+    ? 'http://localhost:4000/api' : '/api';
 
   const almacen = (() => {
     try { return localStorage.getItem('clinnova_token') ? localStorage : sessionStorage; } catch (_) { return null; }
@@ -87,12 +88,24 @@ const C = (() => {
     docsCompartir: rolEn('medico'),
     certEmitir: rolEn('medico'),
     recordatorios: rolEn('recepcion'),
+    ajustes: rolEn(),
+    plantillas: rolEn('medico'),
   };
 
   let _catalogos = null;
   async function catalogos() {
     if (!_catalogos) _catalogos = await api('/catalogos');
     return _catalogos;
+  }
+  const refrescarCatalogos = () => { _catalogos = null; }; // tras cambiar servicios, especialidades o usuarios
+
+  // Nombre de la clínica al pie del menú
+  async function pintarClinica() {
+    try {
+      const c = await api('/ajustes/clinica');
+      $('#clinNombre').textContent = c.nombre;
+      $('#clinCiudad').textContent = c.ciudad || '';
+    } catch (_) {}
   }
 
   /* ---------------- Formatos ---------------- */
@@ -505,6 +518,7 @@ const C = (() => {
     window.addEventListener('hashchange', mostrar);
     mostrar();
     contadores();
+    pintarClinica();
     setInterval(contadores, 30000);
   }
 
@@ -513,7 +527,7 @@ const C = (() => {
     $, $$, esc, iniciales, avatar, colorDe, icono, vacio, cargando, aviso, fallo,
     modal, confirmar, formulario, leerForm, campoHTML, buscaPacienteHTML, montarBuscaPaciente,
     hoyISO, aFecha, fecha, fechaLarga, hora, fechaHora, hace, rolNombre, badgeEstado, estadoTexto, ESTADO_CLASE,
-    vista, ir, recargar, contadores, iniciar, exportarCSV, guardarToken, REGLA_CLAVE,
+    vista, ir, recargar, contadores, iniciar, exportarCSV, guardarToken, REGLA_CLAVE, refrescarCatalogos, pintarClinica,
     get rutaActual() { return rutaActual; },
   };
 })();

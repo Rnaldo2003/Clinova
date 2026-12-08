@@ -134,6 +134,7 @@ C.vista('expediente', {
             <b>Receta #${r.id}</b>
             ${r.items.map((i) => `<p><strong>${esc(i.medicamento)}</strong> ${esc([i.dosis, i.frecuencia, i.duracion].filter(Boolean).join(' · '))}</p>`).join('')}
             <button class="btn sm ghost" data-print="${r.id}" style="margin-top:4px;padding-left:0">${icono('i-print')}Imprimir</button>
+            ${C.permisos.clinico() ? `<button class="btn sm ghost" data-repetir="${r.id}" style="margin-top:4px">${icono('i-swap')}Repetir</button>` : ''}
           </div>`).join('')}</div>` : vacio('Sin recetas', '', 'i-pill');
       } else if (pestana === 'laboratorio') {
         box.innerHTML = lab.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Estudio</th><th>Solicitada</th><th>Médico</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -218,7 +219,11 @@ C.vista('expediente', {
       </div>`;
 
     C.$('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { pestana = b.dataset.t; pintarPestana(); } });
-    C.$('#tab').addEventListener('click', (e) => { const b = e.target.closest('[data-print]'); if (b) C.imprimirReceta(b.dataset.print); });
+    C.$('#tab').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-print]'), r = e.target.closest('[data-repetir]');
+      if (b) C.imprimirReceta(b.dataset.print);
+      if (r) C.repetirReceta(r.dataset.repetir).catch(C.fallo);
+    });
     if (!C.$(`.tabs [data-t="${pestana}"]`)) pestana = 'citas';
     const be = C.$('#bEdit'); if (be) be.addEventListener('click', () => C.formPaciente(p, C.recargar));
     const bp = C.$('#bPortal'); if (bp) bp.addEventListener('click', () => C.formPortal(p, C.recargar));

@@ -11,6 +11,9 @@ Thumbs.db
 # Documentos que suben los usuarios (datos de pacientes)
 backend/uploads/
 
+# Contraseñas generadas para compartir una demostración
+backend/claves-demo.txt
+
 # Logs
 *.log
 npm-debug.log*

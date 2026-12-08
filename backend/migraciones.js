@@ -15,9 +15,30 @@ const COLUMNAS = [
   ['documentos', 'visible_paciente', 'TINYINT(1) NOT NULL DEFAULT 0'],
   ['usuarios', 'debe_cambiar_password', 'TINYINT(1) NOT NULL DEFAULT 0'],
   ['pacientes', 'debe_cambiar_password', 'TINYINT(1) NOT NULL DEFAULT 0'],
+  ['clinicas', 'hora_apertura', "TIME NOT NULL DEFAULT '08:00:00'"],
+  ['clinicas', 'hora_cierre', "TIME NOT NULL DEFAULT '17:00:00'"],
+  ['clinicas', 'intervalo_min', 'INT NOT NULL DEFAULT 30'],
+  ['clinicas', 'dias_atencion', "VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6'"],
 ];
 
 const TABLAS = [
+  `CREATE TABLE IF NOT EXISTS plantillas_consulta (
+     id           INT AUTO_INCREMENT PRIMARY KEY,
+     creado_por   INT,
+     nombre       VARCHAR(100)  NOT NULL,
+     compartida   TINYINT(1)    NOT NULL DEFAULT 0,
+     motivo       VARCHAR(255),
+     historia     TEXT,
+     exploracion  TEXT,
+     diagnostico  VARCHAR(255),
+     cie10        VARCHAR(10),
+     tratamiento  TEXT,
+     indicaciones TEXT,
+     seg_dias     INT,
+     medicamentos TEXT,
+     creado_en    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT fk_plantilla_usr FOREIGN KEY (creado_por) REFERENCES usuarios(id)
+   ) ENGINE=InnoDB`,
   `CREATE TABLE IF NOT EXISTS pago_abonos (
      id          INT AUTO_INCREMENT PRIMARY KEY,
      pago_id     INT           NOT NULL,

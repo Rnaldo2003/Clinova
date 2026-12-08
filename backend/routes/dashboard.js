@@ -3,17 +3,18 @@ const router = require('express').Router();
 const pool = require('../db');
 const Mensaje = require('../models/Mensaje');
 const { mongoListo } = require('../mongo');
+const { areasDe, filtroAreas } = require('../services/mensajeria');
 
 // Tarjetas de resumen del día (pacientes hoy, pendientes, mensajes, resultados, seguimientos)
-router.get('/resumen', async (_req, res, next) => {
+router.get('/resumen', async (req, res, next) => {
   try {
     const [[pac]]  = await pool.query(
       "SELECT COUNT(*) AS n FROM citas WHERE fecha = CURDATE() AND estado NOT IN ('Cancelada','No asistio')");
     const [[pend]] = await pool.query(
       "SELECT COUNT(*) AS n FROM citas WHERE fecha = CURDATE() AND estado IN ('Pendiente','Confirmada','En espera')");
-    // Mensajes de pacientes sin leer (MongoDB)
+    // Mensajes de pacientes sin leer de las áreas que atiende este rol (MongoDB)
     const msg = { n: mongoListo()
-      ? await Mensaje.countDocuments({ 'autor.tipo': 'paciente', leido: false })
+      ? await Mensaje.countDocuments({ 'autor.tipo': 'paciente', leido: false, ...filtroAreas(areasDe(req.usuario.rol)) })
       : 0 };
     const [[lab]]  = await pool.query(
       "SELECT COUNT(*) AS n FROM ordenes_laboratorio WHERE estado = 'Lista'");

@@ -85,6 +85,8 @@ app.use('/api/documentos', requireAuth, requirePermiso('docs'), require('./route
 app.use('/api/certificados', requireAuth, requirePermiso('clinicoVer'), require('./routes/certificados'));
 app.use('/api/recordatorios', requireAuth, requirePermiso('recordatorios'), require('./routes/recordatorios'));
 app.use('/api/catalogos',  requireAuth, require('./routes/catalogos'));
+app.use('/api/ajustes',    requireAuth, require('./routes/ajustes'));
+app.use('/api/plantillas', requireAuth, requirePermiso('clinicoVer'), require('./routes/plantillas'));
 app.use('/api/usuarios',   requireAuth, requireRol('admin', 'superadmin'), require('./routes/usuarios'));
 // Rutas que usan MongoDB
 app.use('/api/mensajes',       requireAuth, requirePermiso('mensajes'), requireMongo, require('./routes/mensajes'));

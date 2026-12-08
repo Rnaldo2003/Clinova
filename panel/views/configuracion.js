@@ -24,20 +24,20 @@ C.vista('configuracion', {
   async render(el, params) {
     const { api, esc, icono, avatar, vacio, fechaHora, hace, rolNombre, yo } = C;
     const admin = C.permisos.admin();
-    let pestana = admin && ['usuarios', 'bitacora'].includes(params[0]) ? params[0] : 'perfil';
+    let pestana = admin && ['usuarios', 'clinica', 'servicios', 'bitacora'].includes(params[0]) ? params[0] : 'perfil';
 
     el.innerHTML = `
-      <div class="vhead"><div><h1>Configuración</h1><p>Tu cuenta${admin ? ', usuarios del personal y bitácora de actividad' : ''}</p></div></div>
+      <div class="vhead"><div><h1>Configuración</h1><p>Tu cuenta${admin ? ', personal, datos de la clínica y bitácora de actividad' : ''}</p></div></div>
       <div class="card">
         <div class="tabs">
           <button data-t="perfil">Mi perfil</button>
-          ${admin ? '<button data-t="usuarios">Usuarios</button><button data-t="bitacora">Bitácora</button>' : ''}
+          ${admin ? '<button data-t="usuarios">Usuarios</button><button data-t="clinica">Clínica</button><button data-t="servicios">Servicios</button><button data-t="bitacora">Bitácora</button>' : ''}
         </div>
         <div id="ctab">${C.cargando()}</div>
       </div>`;
 
     async function perfil(box) {
-      const yoData = await api('/auth/me');
+      const [yoData, clinica] = await Promise.all([api('/auth/me'), api('/ajustes/clinica')]);
       box.innerHTML = `<div class="ptop">${avatar(yoData.nombre, 'style="width:64px;height:64px;border-radius:18px;font-size:22px"')}
           <div><h2>${esc(yoData.nombre)}</h2><div class="meta">${esc(yoData.email)} · ${esc(rolNombre(yoData.rol))}${yoData.especialidad ? ' · ' + esc(yoData.especialidad) : ''}</div></div>
           <div class="acts"><button class="btn" id="cpass">${icono('i-lock')}Cambiar contraseña</button><button class="btn dan" id="csalir">${icono('i-logout')}Cerrar sesión</button></div></div>
@@ -45,7 +45,7 @@ C.vista('configuracion', {
           <div><span>Rol</span><b>${esc(rolNombre(yoData.rol))}</b></div>
           <div><span>Especialidad</span><b>${esc(yoData.especialidad || '—')}</b></div>
           <div><span>Correo</span><b>${esc(yoData.email)}</b></div>
-          <div><span>Clínica</span><b>Clínica San Pedro</b></div>
+          <div><span>Clínica</span><b>${esc(clinica.nombre)}</b></div>
         </div>
         <div class="cb" style="padding:16px 20px"><p class="sub" style="margin:0">Para cambiar tu nombre, rol o especialidad, pídeselo a un administrador.</p></div>`;
       C.$('#csalir').onclick = C.salir;
@@ -148,7 +148,7 @@ C.vista('configuracion', {
       history.replaceState(null, '', '#/configuracion' + (pestana === 'perfil' ? '' : '/' + pestana));
       const box = C.$('#ctab');
       box.innerHTML = C.cargando();
-      try { await ({ perfil, usuarios, bitacora })[pestana](box); } catch (e) { box.innerHTML = vacio('No se pudo cargar', e.message, 'i-alert'); }
+      try { await ({ perfil, usuarios, bitacora, clinica: C.ajustesClinica, servicios: C.ajustesServicios })[pestana](box); } catch (e) { box.innerHTML = vacio('No se pudo cargar', e.message, 'i-alert'); }
     };
     C.$('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { pestana = b.dataset.t; pintar(); } });
     await pintar();

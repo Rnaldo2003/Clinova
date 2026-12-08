@@ -41,6 +41,42 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
         fin.value = `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
       };
       serv.addEventListener('change', calc); ini.addEventListener('change', calc);
+
+      // Horarios libres del médico ese día (se puede escribir otra hora a mano)
+      fin.closest('.fld').insertAdjacentHTML('afterend', '<div class="fld full"><label>Horarios libres</label><div class="chips" data-libres style="max-height:170px;overflow-y:auto"></div></div>');
+      const caja = form.querySelector('[data-libres]'), med = form.querySelector('[name=medico_id]'), dia = form.querySelector('[name=fecha]');
+      const minutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+      const duracion = () => {
+        const s = cat.servicios.find((x) => String(x.id) === serv.value);
+        if (s) return s.duracion_min;
+        return ini.value && fin.value > ini.value ? minutos(fin.value) - minutos(ini.value) : '';
+      };
+      const marcar = () => C.$$('[data-h]', caja).forEach((b) => b.classList.toggle('on', b.dataset.h === ini.value));
+      const nota = (t) => { caja.innerHTML = `<span class="sub">${C.esc(t)}</span>`; };
+      let turno = 0;
+      async function libres() {
+        const mio = ++turno;
+        if (!med.value || !dia.value) return nota('Elige médico y fecha');
+        try {
+          const qs = new URLSearchParams({ medico_id: med.value, fecha: dia.value, duracion: duracion(), excluir: c.id || '' });
+          const r = await C.api('/citas/disponibilidad?' + qs);
+          if (mio !== turno) return;
+          if (!r.abierto) return nota('La clínica no atiende ese día');
+          if (!r.horarios.length) return nota(dia.value < C.hoyISO() ? 'Ese día ya pasó' : 'No quedan horarios libres ese día');
+          caja.innerHTML = r.horarios.map((h) => `<button type="button" class="chip" data-h="${h}">${h}</button>`).join('');
+          marcar();
+        } catch (e) { if (mio === turno) nota(e.message); }
+      }
+      caja.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-h]'); if (!b) return;
+        const dura = duracion();
+        ini.value = b.dataset.h;
+        if (dura) { const t = minutos(ini.value) + Number(dura); fin.value = `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; }
+        marcar();
+      });
+      [med, dia, serv, fin].forEach((x) => x.addEventListener('change', libres));
+      ini.addEventListener('change', marcar);
+      libres();
     },
     async guardar(d) {
       if (!d.paciente_id) throw new Error('Elige un paciente de la lista');
