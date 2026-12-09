@@ -4,6 +4,7 @@ import '../api.dart';
 import '../comun.dart';
 import '../formulario.dart';
 import '../widgets.dart';
+import 'documentos.dart';
 import 'pacientes.dart';
 
 /// Texto de un renglón "Etiqueta: valor" que se omite si no hay valor.
@@ -695,6 +696,13 @@ class DetalleOrden extends StatelessWidget {
                     label: Text(res.isEmpty ? 'Cargar resultados' : 'Editar resultados'),
                     onPressed: () => abrir(context, PantallaResultados(o, res)).then((_) => recargar()),
                   ),
+                if (sesion.puede('docs'))
+                  OutlinedButton.icon(
+                    key: const Key('adjuntarOrden'),
+                    icon: const Icon(Icons.attach_file),
+                    label: const Text('Adjuntar archivo'),
+                    onPressed: () => abrir(context, FormDocumento((o['paciente_id'] as num).toInt(), '${o['paciente']}', titulo: '${o['estudio']}')),
+                  ),
                 if (sesion.puede('labOrdenar') && estado == 'Lista') FilledButton.icon(key: const Key('revisarOrden'), icon: const Icon(Icons.check), label: const Text('Marcar como revisada'), onPressed: () => paso('Entregada', 'Resultado revisado')),
                 if (sesion.puede('labOrdenar') && ['Solicitada', 'En proceso'].contains(estado))
                   OutlinedButton.icon(
@@ -965,6 +973,7 @@ class FilaSeguimiento extends StatelessWidget {
               ),
             if (pendiente) TextButton.icon(icon: const Icon(Icons.close, size: 18, color: rojo), label: const Text('Cancelar', style: TextStyle(color: rojo)), onPressed: () => estado('Cancelado')),
             if (!pendiente) TextButton(onPressed: () => estado('Pendiente'), child: const Text('Reabrir')),
+            if (conPaciente && '${s['telefono'] ?? ''}'.isNotEmpty) TextButton.icon(key: Key('llamar-seg-${s['id']}'), icon: const Icon(Icons.call, size: 18, color: verde), label: const Text('Llamar'), onPressed: () => llamar(context, s['telefono'])),
             if (conPaciente) TextButton.icon(icon: const Icon(Icons.folder_shared_outlined, size: 18), label: const Text('Expediente'), onPressed: () => abrir(context, FichaPaciente((s['paciente_id'] as num).toInt()))),
           ]),
         ]),

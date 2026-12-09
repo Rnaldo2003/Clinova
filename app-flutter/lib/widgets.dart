@@ -1,5 +1,7 @@
 // Piezas que usan varias pantallas: elegir paciente, editor de medicamentos y formatos.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'comun.dart';
 
@@ -191,6 +193,25 @@ class Dato extends StatelessWidget {
         Text(v),
       ]),
     );
+  }
+}
+
+/// Deja solo los dígitos y el "+": lo que entiende el marcador del teléfono.
+String numeroParaLlamar(String telefono) => telefono.replaceAll(RegExp(r'[^\d+]'), '');
+
+/// Abre el marcador del teléfono con el número listo. Si no se puede, lo copia.
+Future<void> llamar(BuildContext context, Object? telefono) async {
+  final numero = numeroParaLlamar('${telefono ?? ''}');
+  if (numero.isEmpty) return avisar(context, 'Este paciente no tiene teléfono registrado', error: true);
+  var abierto = false;
+  try {
+    abierto = await launchUrl(Uri(scheme: 'tel', path: numero), mode: LaunchMode.externalApplication);
+  } catch (_) {
+    abierto = false;
+  }
+  if (!abierto && context.mounted) {
+    await Clipboard.setData(ClipboardData(text: '${telefono ?? ''}'));
+    if (context.mounted) avisar(context, 'No se pudo abrir el teléfono. El número quedó copiado', error: true);
   }
 }
 

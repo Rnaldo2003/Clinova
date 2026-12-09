@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'citas.dart';
 import 'clinico.dart';
 import 'gestion.dart';
+import 'documentos.dart';
 import 'mensajes.dart';
 
 String _sinTildes(String s) {
@@ -204,7 +205,7 @@ class _FichaPacienteState extends State<FichaPaciente> {
       if (sesion.puede('veClinico')) ('Signos', _TabSignos(widget.id, nombre, key: ValueKey('s$version'))),
       ('Citas', _TabCitas(widget.id, key: ValueKey('t$version'))),
       if (sesion.puede('segVer')) ('Seguimientos', _TabSeguimientos(widget.id, nombre, key: ValueKey('g$version'))),
-      if (sesion.puede('docs')) ('Documentos', _TabDocumentos(widget.id, key: ValueKey('d$version'))),
+      if (sesion.puede('docs')) ('Documentos', ListaDocumentos(widget.id, nombre, key: ValueKey('d$version'))),
       if (sesion.puede('veClinico')) ('Constancias', _TabConstancias(widget.id, nombre, key: ValueKey('k$version'))),
       if (sesion.puede('cobros')) ('Cobros', _TabCobros(widget.id, nombre, key: ValueKey('p$version'))),
     ];
@@ -288,13 +289,22 @@ class _Resumen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.phone_outlined),
             title: Text(telefono.isEmpty ? 'Sin teléfono' : telefono),
-            trailing: telefono.isEmpty ? null : const Icon(Icons.copy, size: 18),
-            onTap: telefono.isEmpty
+            subtitle: telefono.isEmpty ? null : const Text('Toca para llamar'),
+            onTap: telefono.isEmpty ? null : () => llamar(context, telefono),
+            trailing: telefono.isEmpty
                 ? null
-                : () {
-                    Clipboard.setData(ClipboardData(text: telefono));
-                    avisar(context, 'Teléfono copiado');
-                  },
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      key: const Key('copiarTelefono'),
+                      tooltip: 'Copiar número',
+                      icon: const Icon(Icons.copy, size: 18),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: telefono));
+                        avisar(context, 'Teléfono copiado');
+                      },
+                    ),
+                    IconButton(key: const Key('llamar'), tooltip: 'Llamar', icon: const Icon(Icons.call, color: verde), onPressed: () => llamar(context, telefono)),
+                  ]),
           ),
           ListTile(
             leading: const Icon(Icons.mail_outline),
@@ -485,36 +495,6 @@ class _TabSeguimientos extends StatelessWidget {
         ],
         vacio: 'Sin seguimientos',
         icono: Icons.update,
-      );
-}
-
-class _TabDocumentos extends StatelessWidget {
-  const _TabDocumentos(this.id, {super.key});
-  final int id;
-  @override
-  Widget build(BuildContext context) => _lista(
-        () => sesion.lista('/documentos?paciente_id=$id'),
-        (d, recargar) => Card(
-          child: ListTile(
-            leading: Icon(d['mime'] == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.image_outlined),
-            title: Text('${d['titulo']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${d['tipo']} · ${fechaCorta(d['creado_en'])}${d['autor'] != null ? ' · ${d['autor']}' : ''}'),
-            trailing: sesion.puede('docsCompartir')
-                ? Tooltip(
-                    message: 'Visible para el paciente',
-                    child: Switch(
-                      value: d['visible_paciente'] == 1 || d['visible_paciente'] == true,
-                      onChanged: (v) async {
-                        if (await hacer(context, () => sesion.pedir('/documentos/${d['id']}/visible', metodo: 'PATCH', cuerpo: {'visible': v}))) recargar();
-                      },
-                    ),
-                  )
-                : null,
-          ),
-        ),
-        acciones: (r) => [const Padding(padding: EdgeInsets.only(top: 4), child: Text('Para subir archivos usa el sistema web.', style: TextStyle(fontSize: 12)))],
-        vacio: 'Sin documentos',
-        icono: Icons.folder_open_outlined,
       );
 }
 

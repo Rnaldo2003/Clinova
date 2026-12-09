@@ -1,6 +1,7 @@
 // Cliente de la API de Clinnova y datos de la sesión. Sin paquetes externos.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// En el emulador de Android, 10.0.2.2 es la computadora donde corre la API.
 /// En un teléfono real se cambia en la pantalla de inicio de sesión por la IP de la computadora.
@@ -79,6 +80,64 @@ class Sesion {
       rethrow;
     } catch (_) {
       throw ErrorApi('No se pudo conectar con el servidor ($servidor). ¿Está prendida la API?');
+    } finally {
+      cliente.close();
+    }
+  }
+
+  /// Baja un archivo (documentos del paciente). Devuelve sus bytes y el tipo que dijo la API.
+  Future<(Uint8List, String)> descargar(String ruta) async {
+    final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final peticion = await cliente.getUrl(Uri.parse('$servidor/api$ruta'));
+      if (token != null) peticion.headers.set('Authorization', 'Bearer $token');
+      final respuesta = await peticion.close().timeout(const Duration(seconds: 60));
+      final bytes = await respuesta.fold<BytesBuilder>(BytesBuilder(copy: false), (b, d) => b..add(d));
+      if (respuesta.statusCode >= 400) {
+        String mensaje = 'Error ${respuesta.statusCode}';
+        try {
+          mensaje = '${jsonDecode(utf8.decode(bytes.takeBytes()))['error'] ?? mensaje}';
+        } catch (_) {}
+        if (respuesta.statusCode == 401 && token != null) alVencer?.call();
+        throw ErrorApi(mensaje, respuesta.statusCode);
+      }
+      return (bytes.takeBytes(), respuesta.headers.contentType?.mimeType ?? 'application/octet-stream');
+    } on ErrorApi {
+      rethrow;
+    } catch (_) {
+      throw ErrorApi('No se pudo descargar el archivo. ¿Está prendida la API?');
+    } finally {
+      cliente.close();
+    }
+  }
+
+  /// Sube un archivo: el cuerpo de la petición es el archivo y los datos van en la dirección.
+  Future<dynamic> subir(String ruta, Uint8List bytes) async {
+    final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final peticion = await cliente.postUrl(Uri.parse('$servidor/api$ruta'));
+      peticion.headers.contentType = ContentType.binary;
+      if (token != null) peticion.headers.set('Authorization', 'Bearer $token');
+      peticion.contentLength = bytes.length;
+      peticion.add(bytes);
+      final respuesta = await peticion.close().timeout(const Duration(seconds: 90));
+      final texto = await respuesta.transform(utf8.decoder).join();
+      dynamic datos;
+      try {
+        datos = jsonDecode(texto);
+      } catch (_) {
+        datos = null;
+      }
+      if (respuesta.statusCode >= 400) {
+        final mapa = datos is Map ? datos : const {};
+        if (respuesta.statusCode == 401 && token != null) alVencer?.call();
+        throw ErrorApi('${mapa['error'] ?? 'Error ${respuesta.statusCode}'}', respuesta.statusCode);
+      }
+      return datos;
+    } on ErrorApi {
+      rethrow;
+    } catch (_) {
+      throw ErrorApi('No se pudo subir el archivo. ¿Está prendida la API?');
     } finally {
       cliente.close();
     }
