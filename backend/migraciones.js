@@ -19,6 +19,7 @@ const COLUMNAS = [
   ['clinicas', 'hora_cierre', "TIME NOT NULL DEFAULT '17:00:00'"],
   ['clinicas', 'intervalo_min', 'INT NOT NULL DEFAULT 30'],
   ['clinicas', 'dias_atencion', "VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6'"],
+  ['clinicas', 'automatizaciones', 'TEXT NULL'],
 ];
 
 const TABLAS = [

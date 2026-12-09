@@ -99,6 +99,23 @@ flutter build apk --release      # genera el instalable en build/app/outputs/flu
 | Pagos y trámites | Recepción y administración |
 | Laboratorio | El médico que atiende al paciente y recepción |
 
+## Automatizaciones
+
+El admin las enciende o apaga en **Configuración → Automatizaciones**, donde también puede **Revisar ahora**.
+
+| Qué pasa | Cuándo | A quién |
+|---|---|---|
+| Cita agendada, reprogramada, confirmada o cancelada | Al momento | Paciente |
+| Resultado revisado o documento compartido | Al momento | Paciente |
+| Respuesta de "fuera de horario" (una al día) | Al momento | Paciente |
+| Recordatorio de la cita de mañana y del control pendiente | Revisión periódica | Paciente |
+| Controles por atender, citas de mañana sin confirmar, mensajes sin respuesta (más de 4 h), órdenes de laboratorio atrasadas y productos por vencer | Revisión periódica | Personal según su rol |
+| Marcar "No asistió" las citas viejas sin cerrar (apagado de fábrica) | Revisión periódica | — |
+
+- La revisión periódica corre cada 10 minutos, de 7:00 a 19:00, mientras la API está prendida. `AUTOMATIZACIONES=0` la apaga.
+- Los mensajes al paciente llegan a su **portal**; sin portal no se envían. Estas automatizaciones no mandan correos ni SMS.
+- Nada se repite: cada aviso queda anotado en MongoDB (colección `automaticos`).
+
 ## Seguridad
 
 - **Contraseñas:** mínimo 8 caracteres, con letras y números; se rechazan las más comunes y las que contienen el correo.

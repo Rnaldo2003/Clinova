@@ -74,6 +74,7 @@ router.patch('/:id/visible', requirePermiso('docsCompartir'), async (req, res, n
     if (!d) return;
     const visible = req.body.visible ? 1 : 0;
     await pool.query('UPDATE documentos SET visible_paciente = ? WHERE id = ?', [visible, d.id]);
+    if (visible) await require('../services/automatizaciones').avisoDocumento(d.id);
     res.json({ mensaje: visible ? 'El paciente ya puede verlo' : 'Se ocultó del portal', visible });
   } catch (e) { next(e); }
 });

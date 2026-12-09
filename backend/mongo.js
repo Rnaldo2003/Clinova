@@ -15,6 +15,9 @@ async function conectarMongo() {
   try {
     await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 });
     console.log('  MongoDB conectado');
+    // Los modelos se cargan antes de conectar, así que los índices (únicos y de caducidad) se crean ahora
+    await Promise.all(Object.values(mongoose.models).map((m) => m.createIndexes()
+      .catch((e) => console.error(`  ERROR: Índices de ${m.collection.name}:`, e.message))));
   } catch (err) {
     // La API sigue funcionando con MySQL; las rutas de Mongo responden 503 hasta que vuelva.
     console.error('  ERROR: No se pudo conectar a MongoDB:', err.message);

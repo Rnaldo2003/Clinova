@@ -32,6 +32,7 @@ CREATE TABLE clinicas (
   hora_cierre   TIME          NOT NULL DEFAULT '17:00:00',
   intervalo_min INT           NOT NULL DEFAULT 30,             -- separación entre horarios que se ofrecen
   dias_atencion VARCHAR(20)   NOT NULL DEFAULT '1,2,3,4,5,6',  -- 0 = domingo
+  automatizaciones TEXT       NULL,                            -- qué avisos salen solos (JSON)
   activo        TINYINT(1)    NOT NULL DEFAULT 1,
   creado_en     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

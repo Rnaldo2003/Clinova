@@ -22,7 +22,8 @@ router.get('/', async (req, res, next) => {
   try {
     const mias = areasDe(req.usuario.rol);
     // Últimos 2000 mensajes, del más reciente al más antiguo; se agrupan por paciente
-    const msgs = await Mensaje.find({}, 'paciente_id texto autor.tipo creado_en leido area')
+    // Los avisos automáticos no abren conversaciones: solo cuenta lo que escribieron personas
+    const msgs = await Mensaje.find({ automatico: { $ne: true } }, 'paciente_id texto autor.tipo creado_en leido area')
       .sort({ creado_en: -1 }).limit(2000).lean();
     const porPaciente = new Map();
     for (const m of msgs) {

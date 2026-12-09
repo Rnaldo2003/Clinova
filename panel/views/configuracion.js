@@ -24,14 +24,14 @@ C.vista('configuracion', {
   async render(el, params) {
     const { api, esc, icono, avatar, vacio, fechaHora, hace, rolNombre, yo } = C;
     const admin = C.permisos.admin();
-    let pestana = admin && ['usuarios', 'clinica', 'servicios', 'bitacora'].includes(params[0]) ? params[0] : 'perfil';
+    let pestana = admin && ['usuarios', 'clinica', 'servicios', 'automatizaciones', 'bitacora'].includes(params[0]) ? params[0] : 'perfil';
 
     el.innerHTML = `
       <div class="vhead"><div><h1>Configuración</h1><p>Tu cuenta${admin ? ', personal, datos de la clínica y bitácora de actividad' : ''}</p></div></div>
       <div class="card">
         <div class="tabs">
           <button data-t="perfil">Mi perfil</button>
-          ${admin ? '<button data-t="usuarios">Usuarios</button><button data-t="clinica">Clínica</button><button data-t="servicios">Servicios</button><button data-t="bitacora">Bitácora</button>' : ''}
+          ${admin ? '<button data-t="usuarios">Usuarios</button><button data-t="clinica">Clínica</button><button data-t="servicios">Servicios</button><button data-t="automatizaciones">Automatizaciones</button><button data-t="bitacora">Bitácora</button>' : ''}
         </div>
         <div id="ctab">${C.cargando()}</div>
       </div>`;
@@ -148,7 +148,7 @@ C.vista('configuracion', {
       history.replaceState(null, '', '#/configuracion' + (pestana === 'perfil' ? '' : '/' + pestana));
       const box = C.$('#ctab');
       box.innerHTML = C.cargando();
-      try { await ({ perfil, usuarios, bitacora, clinica: C.ajustesClinica, servicios: C.ajustesServicios })[pestana](box); } catch (e) { box.innerHTML = vacio('No se pudo cargar', e.message, 'i-alert'); }
+      try { await ({ perfil, usuarios, bitacora, clinica: C.ajustesClinica, servicios: C.ajustesServicios, automatizaciones: C.ajustesAutomaticos })[pestana](box); } catch (e) { box.innerHTML = vacio('No se pudo cargar', e.message, 'i-alert'); }
     };
     C.$('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { pestana = b.dataset.t; pintar(); } });
     await pintar();

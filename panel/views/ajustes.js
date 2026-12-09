@@ -38,6 +38,33 @@ C.ajustesClinica = async function (box) {
   boton.addEventListener('click', guardar);
 };
 
+C.ajustesAutomaticos = async function (box) {
+  const { api, esc, icono } = C;
+  const lista = await api('/automatizaciones');
+  box.innerHTML = `<div class="cb" style="padding:18px 20px">
+    <p class="sub" style="margin:0 0 12px">Lo que el sistema hace solo. Los mensajes al paciente llegan a su portal; no se envían correos ni SMS desde aquí.</p>
+    <div class="checks" style="grid-template-columns:1fr">${lista.map((o) =>
+      `<label><input type="checkbox" data-auto="${esc(o.clave)}" ${o.activa ? 'checked' : ''}> ${esc(o.texto)}</label>`).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px">
+      <button class="btn" id="aejecutar">${icono('i-follow')}Revisar ahora</button>
+      <button class="btn pri" id="asave">${icono('i-check')}Guardar cambios</button></div>
+    <p class="sub" id="aresultado" style="margin:12px 0 0" role="status"></p></div>`;
+  const marcadas = () => Object.fromEntries(C.$$('[data-auto]', box).map((x) => [x.dataset.auto, x.checked]));
+  box.querySelector('#asave').addEventListener('click', async () => {
+    try { await api('/automatizaciones', { method: 'PUT', body: marcadas() }); C.aviso('Automatizaciones guardadas'); } catch (e) { C.fallo(e); }
+  });
+  box.querySelector('#aejecutar').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const r = await api('/automatizaciones/ejecutar', { method: 'POST' });
+      box.querySelector('#aresultado').textContent = `Revisado. Recordatorios de citas: ${r.recordatorios_cita}. De controles: ${r.recordatorios_control}. `
+        + `Avisos al personal: ${r.avisos_personal}. Citas marcadas "No asistió": ${r.no_asistio}. Lo que ya se había avisado no se repite.`;
+      C.contadores();
+    } catch (x) { C.fallo(x); }
+    finally { b.disabled = false; }
+  });
+};
+
 C.ajustesServicios = async function (box) {
   const { api, esc, icono, vacio } = C;
   const [servicios, especialidades] = await Promise.all([api('/ajustes/servicios'), api('/ajustes/especialidades')]);

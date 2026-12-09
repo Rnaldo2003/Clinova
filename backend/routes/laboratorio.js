@@ -106,6 +106,7 @@ router.patch('/:id/estado', async (req, res, next) => {
       if (!o) return res.status(404).json({ error: 'Orden no encontrada' });
       return res.status(409).json({ error: `La orden está "${o.estado}" y no puede pasar a "${req.body.estado}"` });
     }
+    if (req.body.estado === 'Entregada') await require('../services/automatizaciones').avisoResultado(req.params.id);
     res.json({ mensaje: 'Estado actualizado', estado: req.body.estado });
   } catch (e) { next(e); }
 });

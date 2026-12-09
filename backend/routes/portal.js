@@ -345,6 +345,7 @@ router.post('/mensajes', requireMongo, async (req, res, next) => {
       tipo: 'Mensaje', titulo: `Nuevo mensaje de ${nombre}`, descripcion: texto.slice(0, 120),
       datos: { paciente_id: req.paciente.id, mensaje_id: String(msg._id) },
     });
+    await require('../services/automatizaciones').respuestaFueraDeHorario(req.paciente.id, area);
     res.status(201).json(msg);
   } catch (e) { next(e); }
 });

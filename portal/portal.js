@@ -321,7 +321,7 @@
       $('#bubs').innerHTML = msgs.length ? msgs.map((m) => {
         const d = fecha(m.creado_en); const sep = d !== dia ? `<div class="dsep">${d}</div>` : ''; dia = d;
         const mio = m.autor.tipo === 'paciente';
-        return `${sep}<div class="bub ${mio ? 'yo' : 'cl'}">${mio ? '' : `<div class="who">${esc(m.autor.nombre)} · Clínica</div>`}${esc(m.texto)}
+        return `${sep}<div class="bub ${mio ? 'yo' : 'cl'}">${mio ? '' : `<div class="who">${esc(m.autor.nombre)} · ${m.automatico ? 'Mensaje automático' : 'Clínica'}</div>`}${esc(m.texto)}
           ${m.adjunto && m.adjunto.nombre ? `<div class="att">${ic('i-file')}${esc(m.adjunto.nombre)}</div>` : ''}<time>${hora(m.creado_en)}</time></div>`;
       }).join('') : vacio('Aún no hay mensajes. Escribe el primero: el personal de la clínica te responderá aquí.', 'i-msg');
       const b = $('#bubs'); b.scrollTop = b.scrollHeight;

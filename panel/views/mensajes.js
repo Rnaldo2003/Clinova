@@ -1,4 +1,5 @@
 /* Mensajes: conversaciones con pacientes (MongoDB) */
+C.RESPUESTAS_RAPIDAS = ['Con gusto, ya lo revisamos.', 'Su cita está confirmada.', '¿Desde cuándo tiene esos síntomas?', 'Por favor, acérquese a la clínica.'];
 C.vista('mensajes', {
   permiso: 'mensajes',
   titulo: 'Mensajes',
@@ -57,7 +58,7 @@ C.vista('mensajes', {
         const puedoBorrar = (mio && m.autor.id === C.yo.id) || C.permisos.admin();
         const visto = mio && p.portal_activo && m.leido_paciente ? ' · Visto' : '';
         return `${sep}<div class="bub ${mio ? 'out' : 'in'}" ${puedoBorrar ? `data-m="${m._id}" title="Doble clic para borrar"` : ''}>
-          ${mio ? `<div class="who">${esc(m.autor.nombre)}</div>` : ''}${esc(m.texto)}
+          ${mio ? `<div class="who">${m.automatico ? 'Automático' : esc(m.autor.nombre)}</div>` : ''}${esc(m.texto)}
           ${m.adjunto && m.adjunto.nombre ? `<div class="att">${icono('i-file')}${esc(m.adjunto.nombre)}${m.adjunto.tamano_kb ? ` · ${m.adjunto.tamano_kb} KB` : ''}</div>` : ''}
           <time>${hora(m.creado_en)}${m.area ? ' · ' + esc(AREA[m.area] || m.area) : ''}${visto}</time></div>`;
       }).join('');
@@ -71,6 +72,7 @@ C.vista('mensajes', {
           ${p.portal_activo ? `${icono('i-check', 'style="width:14px;height:14px;vertical-align:-2px"')} ${esc(p.nombres)} tiene portal: verá tus respuestas y puede escribir desde ahí.`
             : `${esc(p.nombres)} no tiene acceso al portal, así que no verá estos mensajes. <a href="#/expediente/${p.id}">Darle acceso</a>`}</div>
         <div class="bubbles" id="bubs">${burbujas || vacio('Sin mensajes todavía', 'Escribe el primero abajo.', 'i-msg')}</div>
+        <div class="chips" id="rapidas" style="padding:8px 12px 0">${C.RESPUESTAS_RAPIDAS.map((t) => `<button type="button" class="chip">${esc(t)}</button>`).join('')}</div>
         <form class="compose" id="compose">
           <textarea class="inp" id="texto" placeholder="Escribe un mensaje para ${esc(p.nombres)}… (Enter para enviar, Shift+Enter para salto de línea)" maxlength="2000"></textarea>
           <button class="btn pri" type="submit">${icono('i-send')}Enviar</button>
@@ -89,6 +91,8 @@ C.vista('mensajes', {
 
       const ta = C.$('#texto');
       ta.focus();
+      // Una respuesta rápida se escribe en la caja para revisarla antes de enviar
+      C.$('#rapidas').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { ta.value = c.textContent; ta.focus(); } });
       ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); C.$('#compose').requestSubmit(); } });
       C.$('#compose').addEventListener('submit', async (e) => {
         e.preventDefault();

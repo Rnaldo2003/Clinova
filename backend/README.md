@@ -136,6 +136,15 @@ Los permisos de cada rol están en `permisos.js`.
 | GET  | `/api/citas/disponibilidad?medico_id=&fecha=&duracion=&excluir=` | Horarios libres de un médico |
 | GET  | `/api/portal/clinica` | Datos y horario para el portal |
 
+### Automatizaciones (solo admin)
+
+| Método | Ruta | Qué hace |
+|--------|------|----------|
+| GET · PUT | `/api/automatizaciones` | Ver y cambiar qué avisos salen solos. Body: `{ clave: true/false }` |
+| POST | `/api/automatizaciones/ejecutar` | Revisar ahora; devuelve cuántos avisos nuevos salieron |
+
+La lógica está en `services/automatizaciones.js`.
+
 ### Contraseñas y sesiones
 
 - `POST /api/auth/login` y `/api/portal/login` indican `debe_cambiar_password`. Si es `true`, el resto de rutas responde **403** con `codigo: "CAMBIAR_PASSWORD"` (solo quedan `/auth/me`, `/auth/password`, `/portal/yo` y `/portal/password`).

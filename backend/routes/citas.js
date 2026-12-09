@@ -3,6 +3,7 @@ const router = require('express').Router();
 const pool = require('../db');
 const { notificar } = require('../services/notificar');
 const { horariosLibres } = require('../services/clinica');
+const { avisoCita } = require('../services/automatizaciones');
 const { esFecha, esId } = require('../utiles');
 
 const ESTADOS = ['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'];
@@ -85,6 +86,8 @@ router.put('/:id', async (req, res, next) => {
     if (b.hora_fin && b.hora_fin <= b.hora_inicio) return res.status(400).json({ error: 'La hora de fin debe ser después de la hora de inicio' });
     const choque = await buscarChoque(b, req.params.id);
     if (choque) return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
+    const [[antes]] = await pool.query(
+      "SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, TIME_FORMAT(hora_inicio, '%H:%i') AS hora, estado FROM citas WHERE id = ?", [req.params.id]);
     const [r] = await pool.query(
       // Si cambia el día, la hora o el paciente, hay que volver a avisar (va primero: aún compara con los datos viejos)
       `UPDATE citas SET recordatorio_enviado = IF(fecha = ? AND hora_inicio = CAST(? AS TIME) AND paciente_id = ?, recordatorio_enviado, NULL),
@@ -94,6 +97,8 @@ router.put('/:id', async (req, res, next) => {
        b.paciente_id, b.medico_id, b.servicio_id || null, b.fecha, b.hora_inicio, b.hora_fin || null,
        b.tipo || 'Consulta general', b.motivo || null, b.notas || null, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Cita no encontrada' });
+    if (antes && !['Cancelada', 'Atendida', 'No asistio'].includes(antes.estado)
+        && (antes.fecha !== b.fecha || antes.hora !== String(b.hora_inicio).slice(0, 5))) await avisoCita(req.params.id, 'reprogramada');
     res.json({ mensaje: 'Cita actualizada' });
   } catch (e) {
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o servicio no existe' });
@@ -135,6 +140,7 @@ router.post('/', async (req, res, next) => {
       descripcion: `${p ? p.nombres + ' ' + p.apellidos : 'Paciente'} · ${b.fecha} ${String(b.hora_inicio).slice(0, 5)}`,
       datos: { cita_id: r.insertId },
     });
+    if (!['Cancelada', 'Atendida', 'No asistio', 'En consulta', 'En espera'].includes(b.estado)) await avisoCita(r.insertId, 'agendada');
     res.status(201).json({ id: r.insertId, mensaje: 'Cita creada' });
   } catch (e) {
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o servicio no existe' });
@@ -149,8 +155,12 @@ router.patch('/:id/estado', async (req, res, next) => {
     if (!ESTADOS.includes(estado)) {
       return res.status(400).json({ error: 'estado inválido', permitidos: ESTADOS });
     }
+    const [[previa]] = await pool.query('SELECT estado FROM citas WHERE id = ?', [req.params.id]);
     const [r] = await pool.query('UPDATE citas SET estado = ? WHERE id = ?', [estado, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Cita no encontrada' });
+    if (previa && previa.estado !== estado && ['Confirmada', 'Cancelada'].includes(estado)) {
+      await avisoCita(req.params.id, estado === 'Confirmada' ? 'confirmada' : 'cancelada');
+    }
 
     // Cuando el paciente llega (En espera), se avisa al médico
     if (estado === 'En espera') {

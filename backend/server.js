@@ -87,6 +87,7 @@ app.use('/api/recordatorios', requireAuth, requirePermiso('recordatorios'), requ
 app.use('/api/catalogos',  requireAuth, require('./routes/catalogos'));
 app.use('/api/ajustes',    requireAuth, require('./routes/ajustes'));
 app.use('/api/plantillas', requireAuth, requirePermiso('clinicoVer'), require('./routes/plantillas'));
+app.use('/api/automatizaciones', requireAuth, requirePermiso('ajustes'), require('./routes/automatizaciones'));
 app.use('/api/usuarios',   requireAuth, requireRol('admin', 'superadmin'), require('./routes/usuarios'));
 // Rutas que usan MongoDB
 app.use('/api/mensajes',       requireAuth, requirePermiso('mensajes'), requireMongo, require('./routes/mensajes'));
@@ -124,6 +125,7 @@ require('./migraciones').migrar()
   .catch((e) => console.error('  ERROR: Migraciones:', pool.explicarErrorMySQL(e)))
   .finally(() => {
     require('./services/recordatorios').programar();
+    require('./services/automatizaciones').programar();
     app.listen(PORT, () => {
       console.log('==============================================');
       console.log(`  Clinnova API corriendo en http://localhost:${PORT}`);
