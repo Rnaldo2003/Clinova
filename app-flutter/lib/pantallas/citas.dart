@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../comun.dart';
+import '../widgets.dart';
+import 'clinico.dart';
+import 'gestion.dart';
 import 'pacientes.dart';
 
 const estadosCita = ['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'];
@@ -86,6 +89,7 @@ class _AgendaState extends State<Agenda> {
         Expanded(
           child: Cargador<List<Map<String, dynamic>>>(
             key: ValueKey('${isoDia(dia)}-$version'),
+            cada: const Duration(seconds: 20),
             pedir: () => sesion.lista('/citas?fecha=${isoDia(dia)}$mias'),
             construir: (context, citas, recargar) {
               final ver = citas.where((c) => filtro == 'Todas' || c['estado'] == filtro).toList();
@@ -135,60 +139,99 @@ class DetalleCita extends StatefulWidget {
 
 class _DetalleCitaState extends State<DetalleCita> {
   late String estado = '${widget.cita['estado']}';
+  late Map<String, dynamic> c = widget.cita;
+  bool cancelada = false;
+
+  bool get cerrada => ['Atendida', 'Cancelada', 'No asistio'].contains(estado);
 
   Future<void> cambiar(String nuevo) async {
     if (nuevo == estado) return;
     if (nuevo == 'Cancelada' || nuevo == 'No asistio') {
-      final si = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          content: Text('¿Marcar esta cita como "${textoEstado(nuevo)}"?'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sí')),
-          ],
-        ),
-      );
-      if (si != true) return;
+      if (!await confirmar(context, '¿Marcar esta cita como "${textoEstado(nuevo)}"?', si: 'Sí')) return;
     }
-    try {
-      await sesion.pedir('/citas/${widget.cita['id']}/estado', metodo: 'PATCH', cuerpo: {'estado': nuevo});
-      if (!mounted) return;
+    if (!mounted) return;
+    if (await hacer(context, () => sesion.pedir('/citas/${c['id']}/estado', metodo: 'PATCH', cuerpo: {'estado': nuevo}), exito: 'Estado actualizado') && mounted) {
       setState(() => estado = nuevo);
-      avisar(context, 'Estado actualizado');
-    } on ErrorApi catch (e) {
-      if (mounted) avisar(context, e.mensaje, error: true);
+    }
+  }
+
+  Future<void> recargar() async {
+    try {
+      final r = (await sesion.pedir('/citas/${c['id']}') as Map).cast<String, dynamic>();
+      if (mounted) {
+        setState(() {
+          c = {...c, ...r};
+          estado = '${r['estado']}';
+        });
+      }
+    } on ErrorApi {
+      // se queda con lo que ya mostraba
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.cita;
+    final pid = (c['paciente_id'] as num).toInt();
+    final nombre = '${c['paciente']}';
     return Scaffold(
       appBar: AppBar(title: const Text('Cita')),
-      body: ListView(children: [
-        Center(child: Avatar('${c['paciente']}', radio: 38)),
+      body: ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+        const SizedBox(height: 12),
+        Center(child: Avatar(nombre, radio: 38)),
         const SizedBox(height: 8),
-        Text('${c['paciente']}', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-        Text('${horaCorta(c['hora_inicio'])} · ${c['tipo']}', textAlign: TextAlign.center),
+        Text(nombre, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text('${fechaCorta(c['fecha'])} · ${horaCorta(c['hora_inicio'])} · ${c['tipo']}', textAlign: TextAlign.center),
+        if (c['medico'] != null) Text('${c['medico']}', textAlign: TextAlign.center),
         const SizedBox(height: 8),
         Center(child: Etiqueta(textoEstado(estado), colorEstado(estado))),
         if (c['motivo'] != null) Card(child: ListTile(title: const Text('Motivo'), subtitle: Text('${c['motivo']}'))),
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            icon: const Icon(Icons.folder_shared_outlined),
-            label: const Text('Ver expediente'),
-            onPressed: () => abrir(context, FichaPaciente((c['paciente_id'] as num).toInt())),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            if (sesion.puede('clinico') && !cerrada)
+              FilledButton.icon(
+                key: const Key('atender'),
+                icon: const Icon(Icons.medical_services_outlined),
+                label: const Text('Atender'),
+                onPressed: () => abrir(context, NuevaConsulta(pid, nombre, citaId: (c['id'] as num).toInt(), motivo: c['motivo'] as String?)).then((_) => recargar()),
+              ),
+            if (sesion.puede('signos') && !cerrada)
+              OutlinedButton.icon(
+                key: const Key('signosCita'),
+                icon: const Icon(Icons.monitor_heart_outlined),
+                label: const Text('Signos'),
+                onPressed: () => formSignos(context, pid, nombre, citaId: (c['id'] as num).toInt()),
+              ),
+            if (sesion.puedeCitas && !cerrada)
+              OutlinedButton.icon(
+                key: const Key('editarCita'),
+                icon: const Icon(Icons.edit_calendar_outlined),
+                label: const Text('Reprogramar'),
+                onPressed: () => abrir(context, NuevaCita(dia: DateTime.tryParse('${c['fecha']}') ?? DateTime.now(), cita: c)).then((_) => recargar()),
+              ),
+            if (sesion.puede('cobros') && !['Cancelada', 'No asistio'].contains(estado))
+              OutlinedButton.icon(
+                key: const Key('cobrarCita'),
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Cobrar'),
+                onPressed: () => abrir(context, FormCobro(paciente: {'id': pid, 'nombre': nombre}, citaId: (c['id'] as num).toInt())),
+              ),
+            OutlinedButton.icon(icon: const Icon(Icons.folder_shared_outlined), label: const Text('Expediente'), onPressed: () => abrir(context, FichaPaciente(pid))),
+            if (sesion.puedeCitas && !['Cancelada', 'Atendida'].contains(estado))
+              OutlinedButton.icon(
+                key: const Key('cancelarCita'),
+                icon: const Icon(Icons.close, color: rojo),
+                label: const Text('Cancelar cita', style: TextStyle(color: rojo)),
+                onPressed: () => cambiar('Cancelada'),
+              ),
+          ]),
         ),
         if (sesion.puedeCitas) ...[
           const Titulo('Cambiar estado'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final e in estadosCita)
-                ChoiceChip(key: Key('estado-$e'), label: Text(textoEstado(e)), selected: estado == e, onSelected: (_) => cambiar(e)),
+              for (final e in estadosCita) ChoiceChip(key: Key('estado-$e'), label: Text(textoEstado(e)), selected: estado == e, onSelected: (_) => cambiar(e)),
             ]),
           ),
         ],
@@ -197,40 +240,55 @@ class _DetalleCitaState extends State<DetalleCita> {
   }
 }
 
+/// Cita nueva, o reprogramación si se pasa [cita]. [paciente] = {id, nombre} la deja elegida.
 class NuevaCita extends StatefulWidget {
-  const NuevaCita({super.key, required this.dia});
+  const NuevaCita({super.key, required this.dia, this.paciente, this.cita});
   final DateTime dia;
+  final Map<String, dynamic>? paciente;
+  final Map<String, dynamic>? cita;
   @override
   State<NuevaCita> createState() => _NuevaCitaState();
 }
 
 class _NuevaCitaState extends State<NuevaCita> {
-  List<Map<String, dynamic>> pacientes = [], medicos = [];
+  List<Map<String, dynamic>> medicos = [];
   List<String> libres = [];
-  int? paciente, medico;
+  Map<String, dynamic>? paciente;
+  int? medico;
   String tipo = tiposCita.first;
   String? hora, error, notaHorario;
   late DateTime fecha;
   final motivo = TextEditingController();
   bool guardando = false;
 
+  bool get edita => widget.cita != null;
+
   @override
   void initState() {
     super.initState();
     final hoy = DateUtils.dateOnly(DateTime.now());
-    fecha = widget.dia.isBefore(hoy) ? hoy : widget.dia;
+    final c = widget.cita;
+    if (c != null) {
+      paciente = {'id': (c['paciente_id'] as num).toInt(), 'nombre': '${c['paciente']}'};
+      medico = (c['medico_id'] as num?)?.toInt();
+      tipo = tiposCita.contains(c['tipo']) ? '${c['tipo']}' : tiposCita.first;
+      hora = horaCorta(c['hora_inicio']);
+      motivo.text = '${c['motivo'] ?? ''}';
+      fecha = DateUtils.dateOnly(DateTime.tryParse('${c['fecha']}') ?? hoy);
+    } else {
+      paciente = widget.paciente;
+      fecha = widget.dia.isBefore(hoy) ? hoy : DateUtils.dateOnly(widget.dia);
+    }
     cargar();
   }
 
   Future<void> cargar() async {
     try {
-      final p = await sesion.lista('/pacientes');
       final cat = await sesion.pedir('/catalogos');
       if (!mounted) return;
       setState(() {
-        pacientes = p;
         medicos = (cat['medicos'] as List).cast<Map<String, dynamic>>();
-        medico = sesion.rol == 'medico' ? sesion.id : (medicos.firstOrNull?['id'] as num?)?.toInt();
+        medico ??= sesion.rol == 'medico' ? sesion.id : (medicos.firstOrNull?['id'] as num?)?.toInt();
       });
       await cargarHorarios();
     } on ErrorApi catch (e) {
@@ -241,11 +299,11 @@ class _NuevaCitaState extends State<NuevaCita> {
   Future<void> cargarHorarios() async {
     if (medico == null) return;
     try {
-      final r = await sesion.pedir('/citas/disponibilidad?medico_id=$medico&fecha=${isoDia(fecha)}');
+      final r = await sesion.pedir('/citas/disponibilidad?medico_id=$medico&fecha=${isoDia(fecha)}${edita ? '&excluir=${widget.cita!['id']}' : ''}');
       if (!mounted) return;
       setState(() {
         libres = (r['horarios'] as List).cast<String>();
-        hora = libres.contains(hora) ? hora : null;
+        if (!libres.contains(hora)) hora = null;
         notaHorario = r['abierto'] != true ? 'La clínica no atiende ese día' : (libres.isEmpty ? 'No quedan horarios libres' : null);
       });
     } on ErrorApi catch (e) {
@@ -255,40 +313,50 @@ class _NuevaCitaState extends State<NuevaCita> {
 
   Future<void> guardar() async {
     if (paciente == null || hora == null) return setState(() => error = 'Elige paciente y hora');
-    setState(() { guardando = true; error = null; });
+    setState(() {
+      guardando = true;
+      error = null;
+    });
+    final cuerpo = {
+      'paciente_id': paciente!['id'],
+      'medico_id': medico,
+      'fecha': isoDia(fecha),
+      'hora_inicio': hora,
+      'tipo': tipo,
+      'motivo': motivo.text.trim().isEmpty ? null : motivo.text.trim(),
+    };
     try {
-      await sesion.pedir('/citas', metodo: 'POST', cuerpo: {
-        'paciente_id': paciente,
-        'medico_id': medico,
-        'fecha': isoDia(fecha),
-        'hora_inicio': hora,
-        'tipo': tipo,
-        'motivo': motivo.text.trim().isEmpty ? null : motivo.text.trim(),
-      });
+      if (edita) {
+        await sesion.pedir('/citas/${widget.cita!['id']}', metodo: 'PUT', cuerpo: cuerpo);
+      } else {
+        await sesion.pedir('/citas', metodo: 'POST', cuerpo: cuerpo);
+      }
       if (!mounted) return;
-      avisar(context, 'Cita agendada');
+      avisar(context, edita ? 'Cita actualizada' : 'Cita agendada');
       Navigator.pop(context, fecha);
     } on ErrorApi catch (e) {
-      if (mounted) setState(() { guardando = false; error = e.mensaje; });
+      if (mounted) {
+        setState(() {
+          guardando = false;
+          error = e.mensaje;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nueva cita')),
+      appBar: AppBar(title: Text(edita ? 'Reprogramar cita' : 'Nueva cita')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        DropdownButtonFormField<int>(
-          key: const Key('paciente'),
-          value: paciente,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Paciente'),
-          items: [for (final p in pacientes) DropdownMenuItem(value: (p['id'] as num).toInt(), child: Text('${p['nombres']} ${p['apellidos']}'))],
-          onChanged: (v) => setState(() => paciente = v),
-        ),
+        if (edita)
+          InputDecorator(decoration: const InputDecoration(labelText: 'Paciente'), child: Text('${paciente!['nombre']}'))
+        else
+          CampoPaciente(paciente: paciente, alElegir: (p) => setState(() => paciente = p)),
         const SizedBox(height: 12),
         if (sesion.rol != 'medico' && medicos.isNotEmpty) ...[
           DropdownButtonFormField<int>(
+            key: const Key('medicoCita'),
             value: medico,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Médico'),
@@ -308,11 +376,12 @@ class _NuevaCitaState extends State<NuevaCita> {
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
+          key: const Key('fechaCita'),
           icon: const Icon(Icons.calendar_month),
           label: Text('Fecha: ${fechaCorta(isoDia(fecha))}'),
           onPressed: () async {
             final hoy = DateUtils.dateOnly(DateTime.now());
-            final d = await showDatePicker(context: context, initialDate: fecha, firstDate: hoy, lastDate: hoy.add(const Duration(days: 365)));
+            final d = await showDatePicker(context: context, initialDate: fecha.isBefore(hoy) ? hoy : fecha, firstDate: hoy, lastDate: hoy.add(const Duration(days: 365)));
             if (d == null) return;
             setState(() => fecha = d);
             cargarHorarios();
@@ -325,9 +394,12 @@ class _NuevaCitaState extends State<NuevaCita> {
         ]),
         const SizedBox(height: 14),
         TextField(key: const Key('motivo'), controller: motivo, maxLength: 200, decoration: const InputDecoration(labelText: 'Motivo (opcional)')),
-        if (error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(error!, style: const TextStyle(color: rojo))),
-        FilledButton(key: const Key('agendar'), onPressed: guardando ? null : guardar, child: const Text('Agendar cita')),
       ]),
+      bottomNavigationBar: barraGuardar(
+        error: error,
+        llaveError: const Key('error-cita'),
+        boton: FilledButton(key: const Key('agendar'), onPressed: guardando ? null : guardar, child: Text(edita ? 'Guardar cambios' : 'Agendar cita')),
+      ),
     );
   }
 }

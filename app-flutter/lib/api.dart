@@ -29,6 +29,26 @@ class Sesion {
   bool get debeCambiarClave => yo['debe_cambiar_password'] == true;
 
   bool _es(List<String> roles) => ['superadmin', 'admin', ...roles].contains(rol);
+
+  /// Lo que cada rol puede hacer. Es la misma tabla de la web y de la API (backend/permisos.js):
+  /// aquí solo sirve para mostrar u ocultar botones; la API es la que manda.
+  bool puede(String permiso) => switch (permiso) {
+        'clinicoVer' || 'signos' || 'veClinico' => _es(['medico', 'enfermeria']),
+        'clinico' || 'labOrdenar' || 'docsCompartir' || 'certEmitir' || 'plantillas' || 'reportes' => _es(['medico']),
+        'citas' || 'segVer' => _es(['medico', 'enfermeria', 'recepcion']),
+        'pacientesEditar' => _es(['medico', 'enfermeria', 'recepcion']),
+        'mensajes' => _es(['medico', 'enfermeria', 'recepcion']),
+        'portal' => _es(['medico', 'recepcion']),
+        'segCrear' => _es(['medico', 'enfermeria']),
+        'inventario' => _es(['enfermeria']),
+        'labVer' => _es(['medico', 'enfermeria', 'laboratorio']),
+        'labResultados' => _es(['laboratorio']),
+        'cobros' || 'recordatorios' => _es(['recepcion']),
+        'docs' => _es(['medico', 'enfermeria', 'laboratorio']),
+        'admin' || 'ajustes' || 'ingresos' || 'cobrosAnular' || 'pacientesBaja' => _es([]),
+        _ => false,
+      };
+
   bool get puedeCitas => _es(['medico', 'enfermeria', 'recepcion']);
   bool get puedeMensajes => _es(['medico', 'enfermeria', 'recepcion']);
   bool get puedeAtender => _es(['medico']);

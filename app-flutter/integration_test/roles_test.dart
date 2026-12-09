@@ -10,10 +10,10 @@ const clave = String.fromEnvironment('CLAVE');
 
 // correo, ¿mensajes?, ¿agenda citas?, ¿escribe consultas?, ¿ve historial?
 const roles = [
-  ('carlos.lopez@clinnova.hn', true, true, true, true),
-  ('laura.mejia@clinnova.hn', true, true, false, true),
-  ('recepcion@clinnova.hn', true, true, false, false),
-  ('laboratorio@clinnova.hn', false, false, false, false),
+  ('carlos.lopez@clinnova.hn', true, true, true, true, ['consultas', 'recetas', 'laboratorio', 'seguimientos', 'inventario', 'reportes']),
+  ('laura.mejia@clinnova.hn', true, true, false, true, ['consultas', 'recetas', 'laboratorio', 'seguimientos', 'inventario']),
+  ('recepcion@clinnova.hn', true, true, false, false, ['seguimientos', 'cobros', 'inventario']),
+  ('laboratorio@clinnova.hn', false, false, false, false, ['laboratorio', 'inventario']),
 ];
 
 void main() {
@@ -44,7 +44,7 @@ void main() {
     }
 
     app.main();
-    for (final (correo, mensajes, citas, consultas, historial) in roles) {
+    for (final (correo, mensajes, citas, consultas, historial, modulos) in roles) {
       await esperar(find.byKey(const Key('correo')), 'acceso');
       await t.enterText(find.byKey(const Key('correo')), correo);
       await t.enterText(find.byKey(const Key('clave')), clave);
@@ -55,7 +55,7 @@ void main() {
       expect(pestana('Mensajes'), mensajes ? findsOneWidget : findsNothing, reason: correo);
 
       await tocar(pestana('Agenda'), 'agenda');
-      await esperar(find.byType(ListTile), 'citas de $correo');
+      await esperar(find.text('Todas'), 'agenda de $correo'); // puede no haber citas ese día
       sinErrores('agenda de $correo');
       expect(find.byKey(const Key('nuevaCita')), citas ? findsOneWidget : findsNothing, reason: correo);
 
@@ -65,10 +65,13 @@ void main() {
       sinErrores('expediente de $correo');
       expect(find.byKey(const Key('nuevaNota')), consultas ? findsOneWidget : findsNothing, reason: correo);
       expect(find.byKey(const Key('mensaje')), mensajes ? findsOneWidget : findsNothing, reason: correo);
+      // El historial clínico es la pestaña "Consultas": solo para quien puede verlo
+      final pestanaConsultas = find.descendant(of: find.byType(TabBar), matching: find.text('Consultas'));
+      expect(pestanaConsultas, historial ? findsOneWidget : findsNothing, reason: correo);
       if (historial) {
-        await t.scrollUntilVisible(find.text('Historial clínico'), 200, scrollable: find.byType(Scrollable).last);
-      } else {
-        expect(find.text('Historial clínico'), findsNothing, reason: correo);
+        await tocar(pestanaConsultas, 'pestaña consultas');
+        await t.pump(const Duration(seconds: 2));
+        sinErrores('consultas de $correo');
       }
       await tocar(find.byType(BackButton), 'volver');
 
@@ -77,8 +80,14 @@ void main() {
         await esperar(find.byType(ListTile), 'conversaciones de $correo');
         sinErrores('mensajes de $correo');
       }
-      await tocar(pestana('Perfil'), 'perfil');
-      await esperar(find.text(correo), 'perfil de $correo');
+      await tocar(pestana('Más'), 'más');
+      await esperar(find.textContaining(correo), 'perfil de $correo');
+      for (final m in modulos) {
+        await tocar(find.byKey(Key('mas-$m')), 'módulo $m');
+        await t.pump(const Duration(seconds: 2));
+        sinErrores('módulo $m de $correo');
+        await tocar(find.byType(BackButton), 'volver de $m');
+      }
       await t.scrollUntilVisible(find.byKey(const Key('salir')), 200, scrollable: find.byType(Scrollable).last);
       await tocar(find.byKey(const Key('salir')), 'cerrar sesión');
     }

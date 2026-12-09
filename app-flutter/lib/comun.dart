@@ -1,4 +1,5 @@
 // Colores, formatos y piezas que usan varias pantallas.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 
@@ -123,16 +124,39 @@ class Vacio extends StatelessWidget {
       );
 }
 
+/// Barra fija al pie de un formulario: el botón de guardar siempre queda a la vista.
+Widget barraGuardar({String? error, Key? llaveError, required Widget boton}) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(error, key: llaveError, style: const TextStyle(color: rojo))),
+          boton,
+        ]),
+      ),
+    );
+
 void avisar(BuildContext context, String texto, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(texto), backgroundColor: error ? rojo : verde, behavior: SnackBarBehavior.floating));
 }
 
+/// "hace 5 min", "hace 2 h" o la fecha.
+String haceCuanto(Object? v) {
+  final d = DateTime.tryParse('${v ?? ''}')?.toLocal();
+  if (d == null) return '';
+  final dif = DateTime.now().difference(d);
+  if (dif.inMinutes < 1) return 'ahora';
+  if (dif.inMinutes < 60) return 'hace ${dif.inMinutes} min';
+  if (dif.inHours < 24) return 'hace ${dif.inHours} h';
+  return fechaCorta(d.toIso8601String());
+}
+
 /// Pide datos a la API y muestra "cargando", el error o el contenido.
-/// Deslizar hacia abajo vuelve a pedirlos.
+/// Deslizar hacia abajo vuelve a pedirlos; con [cada] además se actualiza solo.
 class Cargador<T> extends StatefulWidget {
-  const Cargador({super.key, required this.pedir, required this.construir});
+  const Cargador({super.key, required this.pedir, required this.construir, this.cada});
+  final Duration? cada;
   final Future<T> Function() pedir;
   final List<Widget> Function(BuildContext context, T datos, VoidCallback recargar) construir;
   @override
@@ -142,11 +166,24 @@ class Cargador<T> extends StatefulWidget {
 class _CargadorState<T> extends State<Cargador<T>> {
   T? datos;
   String? error;
+  Timer? reloj;
 
   @override
   void initState() {
     super.initState();
     recargar();
+    if (widget.cada != null) {
+      reloj = Timer.periodic(widget.cada!, (_) {
+        // solo si la pantalla está a la vista
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) recargar();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    reloj?.cancel();
+    super.dispose();
   }
 
   Future<void> recargar() async {

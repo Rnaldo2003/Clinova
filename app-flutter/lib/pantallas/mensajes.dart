@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../comun.dart';
+import '../formulario.dart';
+import '../widgets.dart';
 
 class Mensajes extends StatelessWidget {
   const Mensajes({super.key});
@@ -10,8 +12,18 @@ class Mensajes extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Mensajes')),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const Key('nuevaConversacion'),
+        icon: const Icon(Icons.add_comment_outlined),
+        label: const Text('Nueva'),
+        onPressed: () async {
+          final p = await elegirPaciente(context);
+          if (p != null && context.mounted) await abrir(context, Chat(p['id'] as int, '${p['nombre']}'));
+        },
+      ),
       body: Cargador<List<Map<String, dynamic>>>(
         pedir: () => sesion.lista('/mensajes'),
+        cada: const Duration(seconds: 10),
         construir: (context, lista, recargar) => [
           if (lista.isEmpty) const Vacio('Aún no hay conversaciones', icono: Icons.chat_bubble_outline),
           for (final c in lista)
@@ -33,6 +45,13 @@ class Mensajes extends StatelessWidget {
   }
 }
 
+const respuestasRapidas = [
+  'Con gusto, ya lo revisamos.',
+  'Su cita está confirmada.',
+  '¿Desde cuándo tiene esos síntomas?',
+  'Por favor, acérquese a la clínica.',
+];
+
 class Chat extends StatefulWidget {
   const Chat(this.pacienteId, this.nombre, {super.key});
   final int pacienteId;
@@ -52,7 +71,7 @@ class _ChatState extends State<Chat> {
   void initState() {
     super.initState();
     cargar();
-    reloj = Timer.periodic(const Duration(seconds: 15), (_) => cargar());
+    reloj = Timer.periodic(const Duration(seconds: 8), (_) => cargar());
   }
 
   @override
@@ -93,7 +112,20 @@ class _ChatState extends State<Chat> {
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.nombre)),
+      appBar: AppBar(title: Text(widget.nombre), actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Más',
+          onSelected: (a) async {
+            if (a != 'entrante') return;
+            final ok = await abrirFormulario(context, titulo: 'Mensaje recibido de ${widget.nombre}', textoBoton: 'Registrar', nota: 'Para anotar lo que el paciente escribió por teléfono, WhatsApp o en persona. Se avisa al personal.', campos: const [
+              CampoForm('texto', '¿Qué escribió el paciente?', tipo: Tipo.multilinea, requerido: true),
+              CampoForm('area', 'Área', tipo: Tipo.seleccion, requerido: true, inicial: 'Clinica', opciones: [('Clinica', 'Clínica'), ('Administrativa', 'Administrativa'), ('Laboratorio', 'Laboratorio'), ('Recepcion', 'Recepción')]),
+            ], guardar: (d) => sesion.pedir('/mensajes/entrante', metodo: 'POST', cuerpo: {...d, 'paciente_id': widget.pacienteId}));
+            if (ok) cargar();
+          },
+          itemBuilder: (_) => const [PopupMenuItem(value: 'entrante', child: Text('Registrar mensaje del paciente'))],
+        ),
+      ]),
       body: Column(children: [
         Expanded(
           child: cargando
@@ -119,11 +151,25 @@ class _ChatState extends State<Chat> {
                                   color: mio ? colores.primary : Theme.of(context).cardTheme.color,
                                   borderRadius: BorderRadius.circular(18),
                                 ),
-                                child: Text('${m['texto']}', style: TextStyle(color: mio ? colores.onPrimary : null)),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                  if (m['automatico'] == true)
+                                    Text('Mensaje automático', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: mio ? colores.onPrimary : null)),
+                                  Text('${m['texto']}', style: TextStyle(color: mio ? colores.onPrimary : null)),
+                                  const SizedBox(height: 2),
+                                  Text(haceCuanto(m['creado_en']), style: TextStyle(fontSize: 10, color: (mio ? colores.onPrimary : colores.onSurface).withValues(alpha: .65))),
+                                ]),
                               ),
                             );
                           },
                         ),
+        ),
+        // Una respuesta rápida se escribe en la caja para revisarla antes de enviar
+        SizedBox(
+          height: 46,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+            for (final r in respuestasRapidas)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ActionChip(label: Text(r), onPressed: () => texto.text = r)),
+          ]),
         ),
         SafeArea(
           top: false,

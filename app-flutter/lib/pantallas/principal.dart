@@ -1,10 +1,12 @@
 // Barra inferior y las pantallas Inicio, Agenda y Perfil.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../comun.dart';
 import '../main.dart';
 import 'acceso.dart';
 import 'citas.dart';
+import 'mas.dart';
 import 'mensajes.dart';
 import 'pacientes.dart';
 
@@ -18,6 +20,32 @@ class PantallaPrincipal extends StatefulWidget {
 class _PantallaPrincipalState extends State<PantallaPrincipal> {
   int actual = 0;
   int vuelta = 0; // al volver a una pestaña se piden los datos otra vez
+  int sinLeer = 0; // mensajes de mi área pendientes
+  Timer? reloj;
+
+  @override
+  void initState() {
+    super.initState();
+    contar();
+    reloj = Timer.periodic(const Duration(seconds: 15), (_) => contar());
+  }
+
+  @override
+  void dispose() {
+    reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> contar() async {
+    if (!sesion.puedeMensajes || sesion.token == null) return;
+    try {
+      final l = await sesion.lista('/mensajes');
+      final n = l.fold<int>(0, (a, c) => a + ((c['mis_no_leidos'] as num?)?.toInt() ?? 0));
+      if (mounted && n != sinLeer) setState(() => sinLeer = n);
+    } on ErrorApi {
+      // sin conexión: se intenta en la siguiente vuelta
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,17 +54,26 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
       ('Agenda', Icons.calendar_today_outlined, const Agenda()),
       ('Pacientes', Icons.people_outline, const Pacientes()),
       if (sesion.puedeMensajes) ('Mensajes', Icons.chat_bubble_outline, const Mensajes()),
-      ('Perfil', Icons.person_outline, Perfil(alSalir: widget.alSalir)),
+      ('Más', Icons.apps, Mas(alSalir: widget.alSalir)),
     ];
     return Scaffold(
       body: SafeArea(child: KeyedSubtree(key: ValueKey('$actual-$vuelta'), child: pestanas[actual].$3)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: actual,
-        onDestinationSelected: (i) => setState(() {
-          actual = i;
-          vuelta++;
-        }),
-        destinations: [for (final p in pestanas) NavigationDestination(icon: Icon(p.$2), label: p.$1)],
+        onDestinationSelected: (i) {
+          setState(() {
+            actual = i;
+            vuelta++;
+          });
+          contar();
+        },
+        destinations: [
+          for (final p in pestanas)
+            NavigationDestination(
+              icon: p.$1 == 'Mensajes' ? Badge(isLabelVisible: sinLeer > 0, label: Text('$sinLeer'), child: Icon(p.$2)) : Icon(p.$2),
+              label: p.$1,
+            ),
+        ],
       ),
     );
   }
@@ -68,6 +105,7 @@ class Inicio extends StatelessWidget {
   Widget build(BuildContext context) {
     return Cargador<DatosInicio>(
       pedir: pedir,
+      cada: const Duration(seconds: 20),
       construir: (context, d, recargar) {
         int contar(String e) => d.citas.where((c) => c['estado'] == e).length;
         final activas = d.citas.where((c) => !['Cancelada', 'No asistio'].contains(c['estado'])).length;
@@ -167,6 +205,28 @@ class _Numero extends StatelessWidget {
 
 class Notificaciones extends StatelessWidget {
   const Notificaciones({super.key});
+
+  /// Abre lo que menciona el aviso: la conversación, la cita o el expediente.
+  Future<void> irA(BuildContext context, Map<String, dynamic> aviso) async {
+    final datos = (aviso['datos'] as Map?) ?? const {};
+    final paciente = (datos['paciente_id'] as num?)?.toInt();
+    final cita = (datos['cita_id'] as num?)?.toInt();
+    try {
+      if (aviso['tipo'] == 'Mensaje' && paciente != null && sesion.puedeMensajes) {
+        final p = await sesion.pedir('/pacientes/$paciente');
+        if (context.mounted) await abrir(context, Chat(paciente, '${p['nombres']} ${p['apellidos']}'));
+      } else if (cita != null) {
+        final c = (await sesion.pedir('/citas/$cita') as Map).cast<String, dynamic>();
+        if (context.mounted) await abrir(context, DetalleCita(c));
+      } else if (paciente != null) {
+        if (context.mounted) await abrir(context, FichaPaciente(paciente));
+      } else if (context.mounted) {
+        avisar(context, 'Este aviso se revisa desde el sistema web');
+      }
+    } on ErrorApi catch (e) {
+      if (context.mounted) avisar(context, e.mensaje, error: true);
+    }
+  }
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Notificaciones')),
@@ -183,7 +243,9 @@ class Notificaciones extends StatelessWidget {
                 child: ListTile(
                   leading: Icon(Icons.notifications, color: a['leida'] == true ? Theme.of(context).hintColor : ambar),
                   title: Text('${a['titulo']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${a['descripcion'] ?? ''}'),
+                  subtitle: Text('${a['descripcion'] ?? ''}\n${haceCuanto(a['creado_en'])}'),
+                  isThreeLine: true,
+                  onTap: () => irA(context, a),
                 ),
               ),
           ],
@@ -239,7 +301,7 @@ class Perfil extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.all(16),
         child: OutlinedButton.icon(
-          key: const Key('salir'),
+          key: const Key('salir-perfil'),
           onPressed: alSalir,
           icon: const Icon(Icons.logout, color: rojo),
           label: const Text('Cerrar sesión', style: TextStyle(color: rojo)),
