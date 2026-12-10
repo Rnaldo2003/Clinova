@@ -223,6 +223,7 @@ const C = (() => {
     const boton = m.el.querySelector('[data-ok]');
     async function enviar(e) {
       if (e) e.preventDefault();
+      if (boton.disabled) return; // ya se está guardando: otro Enter no debe repetirlo
       errBox.hidden = true;
       const datos = leerForm(form);
       const falta = campos.find((c) => c.req && (datos[c.n] === null || datos[c.n] === ''));
@@ -480,6 +481,7 @@ const C = (() => {
     const error = (t) => { err.textContent = t; err.hidden = false; };
     async function enviar(e) {
       e.preventDefault();
+      if (boton.disabled) return;
       err.hidden = true;
       const [actual, nueva, repetir] = ['actual', 'nueva', 'repetir'].map((n) => form.elements[n].value);
       if (!actual || !nueva) return error('Completa los tres campos');

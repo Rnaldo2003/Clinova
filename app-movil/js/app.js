@@ -84,7 +84,7 @@ const ic = (n) => `<svg class="ic" viewBox="0 0 24 24">${P[n]}</svg>`;
 /* ---------- Utilidades ---------- */
 // Los nombres ya llegan escapados (&lt; …): se quitan esos códigos para no usar "&" como inicial
 const iniciales = (n) => n.replace(/&(amp|lt|gt|quot|#39);/g, '').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').replace(/[<>&"']/g, '');
-const edad = (nac) => Math.floor((Date.now() - new Date(nac)) / 31557600000);
+const edad = (nac) => (nac ? `${Math.floor((Date.now() - new Date(nac)) / 31557600000)} años` : 'Edad no indicada');
 const badge = (e) => ({ 'En consulta': 'b-consulta', 'En espera': 'b-espera', Confirmada: 'b-conf', Atendida: 'b-conf' }[e] || 'b-pend');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pac = (id) => PACIENTES.find((p) => p.id === +id);
@@ -250,7 +250,7 @@ V.inicio = () => {
   ${sig ? `<div class="next">
     <small>${sig.hora} · ${sig.tipo}</small>
     <h3>${p.nombre}</h3>
-    <span class="muted" style="color:var(--ink-2)">${edad(p.nac)} años · ${p.exp}</span>
+    <span class="muted" style="color:var(--ink-2)">${edad(p.nac)} · ${p.exp}</span>
     <div style="display:flex;gap:10px;margin-top:12px">
       <a class="btn sm" href="#/paciente/${p.id}">Ver expediente</a>
       <button class="btn sm ghost" data-llamar="${p.id}">${ic('phone')} Llamar</button>
@@ -291,14 +291,14 @@ V.pacientes = () => `<div class="screen">
 
 function filaPaciente(p) {
   return `<div class="card item" onclick="location.hash='#/paciente/${p.id}'">${avatar(p)}
-    <div class="mid"><b>${p.nombre}</b><span>${p.exp} · ${edad(p.nac)} años</span></div>${ic('chev')}</div>`;
+    <div class="mid"><b>${p.nombre}</b><span>${p.exp} · ${edad(p.nac)}</span></div>${ic('chev')}</div>`;
 }
 
 V.paciente = (id) => {
   const p = pac(id); if (!p) return V.pacientes();
   return `<div class="screen">
   <div class="top"><a class="back" href="#/pacientes">${ic('back')}</a><h1>Expediente</h1></div>
-  <div class="profile">${avatar(p, 'big')}<h2>${p.nombre}</h2><p>${p.exp} · ${p.sexo === 'F' ? 'Femenino' : p.sexo === 'M' ? 'Masculino' : 'Sexo no indicado'} · ${edad(p.nac)} años</p></div>
+  <div class="profile">${avatar(p, 'big')}<h2>${p.nombre}</h2><p>${p.exp} · ${p.sexo === 'F' ? 'Femenino' : p.sexo === 'M' ? 'Masculino' : 'Sexo no indicado'} · ${edad(p.nac)}</p></div>
   <div class="actions"><button class="btn" data-llamar="${p.id}">${ic('phone')} Llamar</button>${puedeMensajes() ? `<a class="btn ghost" href="#/chat/${p.id}">${ic('msg')} Mensaje</a>` : ''}</div>
   <div class="card"><div class="kv">
     <div><small>Teléfono</small><b>${p.tel}</b></div><div><small>Tipo de sangre</small><b>${p.sangre}</b></div>

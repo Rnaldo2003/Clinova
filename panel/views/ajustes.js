@@ -24,6 +24,7 @@ C.ajustesClinica = async function (box) {
   const form = box.querySelector('#aform'), err = box.querySelector('.err'), boton = box.querySelector('#aguardar');
   const guardar = async (e) => {
     e.preventDefault();
+    if (boton.disabled) return;
     err.hidden = true; boton.disabled = true;
     try {
       const d = C.leerForm(form);

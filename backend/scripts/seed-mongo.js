@@ -1,9 +1,10 @@
 // ============================================================
 //  Carga datos de ejemplo en MongoDB: conversaciones con pacientes
-//  y notificaciones para cada usuario. Se puede correr varias veces:
-//  borra los datos de ejemplo anteriores y los vuelve a crear.
+//  y notificaciones para cada usuario.
 //
 //  Uso:  npm run seed-mongo
+//  Si ya hay mensajes o notificaciones no toca nada, porque podrían ser reales.
+//  Para BORRARLOS TODOS y volver a cargar los de ejemplo:  npm run seed-mongo borrar
 // ============================================================
 require('dotenv').config();
 const mongoose = require('mongoose');
@@ -18,6 +19,13 @@ const haceMin = (m) => new Date(Date.now() - m * 60 * 1000);
   await conectarMongo();
   if (!mongoListo()) { process.exitCode = 1; await pool.end(); return; }
   try {
+    const [hayMensajes, hayNotifs] = await Promise.all([Mensaje.countDocuments(), Notificacion.countDocuments()]);
+    if ((hayMensajes || hayNotifs) && process.argv[2] !== 'borrar') {
+      console.error(`No se cambió nada: ya hay ${hayMensajes} mensajes y ${hayNotifs} notificaciones, y podrían ser reales.`);
+      console.error('Si son de prueba y quieres BORRARLOS TODOS para cargar los de ejemplo:  npm run seed-mongo borrar');
+      process.exitCode = 1;
+      return;
+    }
     const [pacs] = await pool.query('SELECT id, nombres, apellidos FROM pacientes WHERE activo = 1 ORDER BY id LIMIT 4');
     const [[med]] = await pool.query(
       `SELECT u.id, u.nombres, u.apellidos FROM usuarios u JOIN roles r ON r.id = u.rol_id

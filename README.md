@@ -191,4 +191,6 @@ Los enlaces se guardan en MongoDB (colección `recuperaciones`) y MongoDB los bo
    ```
 5. `npm run dev` y abre **http://localhost:4000** (la API también sirve el panel y el portal).
 
+`npm run seed-mongo` carga mensajes y notificaciones de ejemplo, y no toca nada si ya hay alguno. `npm run seed-mongo borrar` **borra todos** (también los reales) y vuelve a cargar los de ejemplo.
+
 Si ya tenías la base de una versión anterior, no hace falta volver a correr el `.sql`: al arrancar, la API agrega sola las tablas y columnas nuevas.

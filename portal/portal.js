@@ -331,7 +331,7 @@
     txt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 860) { e.preventDefault(); $('#comp').requestSubmit(); } });
     $('#comp').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const t = txt.value.trim(); if (!t) return;
+      const t = txt.value.trim(); if (!t || txt.disabled) return; // desactivada = ya se está enviando
       txt.disabled = true;
       try { await api('/portal/mensajes', { method: 'POST', body: { texto: t, area: $('#marea').value } }); txt.value = ''; await pintar(); }
       catch (err) { aviso(err.message, 'bad'); }

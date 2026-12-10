@@ -101,7 +101,7 @@ C.vista('mensajes', {
       ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); C.$('#compose').requestSubmit(); } });
       C.$('#compose').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const texto = ta.value.trim(); if (!texto) return;
+        const texto = ta.value.trim(); if (!texto || ta.disabled) return; // desactivada = ya se está enviando
         ta.disabled = true;
         try { await api('/mensajes', { method: 'POST', body: { paciente_id: id, texto } }); ta.value = ''; await refrescar(); }
         catch (err) { C.fallo(err); }

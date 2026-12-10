@@ -133,9 +133,28 @@ router.post('/register', requireAuth, requireRol('admin', 'superadmin'), async (
 //  Recuperar contraseña (personal y pacientes)
 //  1) POST /recuperar   { email, tipo: 'personal' | 'paciente' }
 //     Si el correo existe, envía un enlace que vence en 30 minutos.
-//     Siempre responde lo mismo, para no revelar qué correos existen.
+//     Siempre responde lo mismo y sin esperar al envío, para no revelar qué correos existen.
 //  2) POST /restablecer { token, nueva }
 // ============================================================
+async function enviarEnlace({ id, nombres }, email, esPaciente) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await Recuperacion.create({
+    tipo: esPaciente ? 'paciente' : 'usuario',
+    ref_id: id,
+    token_hash: crypto.createHash('sha256').update(token).digest('hex'),
+    expira: new Date(Date.now() + MINUTOS_ENLACE * 60 * 1000),
+  });
+  const enlace = `${APP_URL()}/${esPaciente ? 'portal.html' : 'login.html'}?reset=${token}`;
+  await enviarCorreo({
+    para: email,
+    asunto: 'Clinnova · Restablecer tu contraseña',
+    texto: `Hola ${nombres}:\n\nPara crear una nueva contraseña abre este enlace (vence en ${MINUTOS_ENLACE} minutos):\n${enlace}\n\nSi no lo pediste, ignora este correo.`,
+    html: `<p>Hola ${escHTML(nombres)}:</p><p>Para crear una nueva contraseña haz clic aquí (vence en ${MINUTOS_ENLACE} minutos):</p>
+           <p><a href="${enlace}" style="background:#0f72b8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Crear nueva contraseña</a></p>
+           <p style="color:#888">Si no lo pediste, ignora este correo.</p>`,
+  });
+}
+
 router.post('/recuperar', limitarIntentos({ contarTodo: true }), async (req, res, next) => {
   try {
     if (!mongoListo()) return res.status(503).json({ error: 'El servicio no está disponible. Intenta más tarde.' });
@@ -147,25 +166,9 @@ router.post('/recuperar', limitarIntentos({ contarTodo: true }), async (req, res
     const [rows] = esPaciente
       ? await pool.query('SELECT id, nombres FROM pacientes WHERE LOWER(email) = ? AND activo = 1 AND portal_activo = 1', [email])
       : await pool.query('SELECT id, nombres FROM usuarios WHERE LOWER(email) = ? AND activo = 1', [email]);
-    if (!rows.length) return res.json(respuesta);
-
-    const token = crypto.randomBytes(32).toString('hex');
-    await Recuperacion.create({
-      tipo: esPaciente ? 'paciente' : 'usuario',
-      ref_id: rows[0].id,
-      token_hash: crypto.createHash('sha256').update(token).digest('hex'),
-      expira: new Date(Date.now() + MINUTOS_ENLACE * 60 * 1000),
-    });
-    const enlace = `${APP_URL()}/${esPaciente ? 'portal.html' : 'login.html'}?reset=${token}`;
-    await enviarCorreo({
-      para: email,
-      asunto: 'Clinnova · Restablecer tu contraseña',
-      texto: `Hola ${rows[0].nombres}:\n\nPara crear una nueva contraseña abre este enlace (vence en ${MINUTOS_ENLACE} minutos):\n${enlace}\n\nSi no lo pediste, ignora este correo.`,
-      html: `<p>Hola ${escHTML(rows[0].nombres)}:</p><p>Para crear una nueva contraseña haz clic aquí (vence en ${MINUTOS_ENLACE} minutos):</p>
-             <p><a href="${enlace}" style="background:#0f72b8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Crear nueva contraseña</a></p>
-             <p style="color:#888">Si no lo pediste, ignora este correo.</p>`,
-    });
     res.json(respuesta);
+    // Después de responder: si se esperara al correo, la demora (o un fallo) delataría que la cuenta existe
+    if (rows.length) enviarEnlace(rows[0], email, esPaciente).catch((e) => console.error('ERROR: No se pudo enviar el enlace de recuperación:', e.message));
   } catch (e) { next(e); }
 });
 
