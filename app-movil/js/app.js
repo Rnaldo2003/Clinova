@@ -332,12 +332,13 @@ V.mensajes = () => `<div class="screen">
   }).join('')}
   </div>${tabbar('mensajes')}`;
 
+const burbujas = (lista) => lista.map((m) => `<div class="bub ${m.d}">${m.t}</div>`).join('') || '<div class="empty">Aún no hay mensajes</div>';
 V.chat = (id) => {
   const p = pac(id); if (!p) return V.mensajes();
   delete NO_LEIDOS[id]; CHATS[id] = CHATS[id] || [];
   return `<div class="screen" style="padding-bottom:80px">
   <div class="top"><a class="back" href="#/mensajes">${ic('back')}</a>${avatar(p)}<h1 style="font-size:17px">${p.nombre}</h1></div>
-  <div class="chat" id="chat">${CHATS[id].map((m) => `<div class="bub ${m.d}">${m.t}</div>`).join('') || '<div class="empty">Aún no hay mensajes</div>'}</div></div>
+  <div class="chat" id="chat">${burbujas(CHATS[id])}</div></div>
   <form class="compose" id="envio"><input id="txt" placeholder="Escribe un mensaje…" autocomplete="off"><button aria-label="Enviar">${ic('send')}</button></form>`;
 };
 
@@ -540,18 +541,41 @@ E.seguridad = () => {
   };
 };
 E.chat = (id) => {
-  const box = $('#chat'); box.parentElement.scrollTop = 1e6;
+  const box = $('#chat'); if (!box) return;
+  const pantalla = box.parentElement; pantalla.scrollTop = 1e6;
+  const pintar = (bajar) => { box.innerHTML = burbujas(CHATS[id]); if (bajar) pantalla.scrollTop = 1e6; };
+  let pedido = 0;
+  // Trae la conversación y solo cambia las burbujas: lo que se esté escribiendo no se toca
+  const actualizar = async (bajar) => {
+    const mio = ++pedido;
+    const msgs = await api('/mensajes/paciente/' + id);
+    if (mio !== pedido || !box.isConnected) return; // hay una consulta más nueva o ya se salió del chat
+    const lista = msgs.map(aBurbuja);
+    if (JSON.stringify(lista) === JSON.stringify(CHATS[id])) return;
+    // Si se están leyendo mensajes antiguos, no se mueve la pantalla
+    const alFinal = pantalla.scrollHeight - pantalla.scrollTop - pantalla.clientHeight < 80;
+    CHATS[id] = lista; pintar(bajar || alFinal);
+    if (msgs.some((m) => m.autor.tipo === 'paciente' && !m.leido)) await api(`/mensajes/paciente/${id}/leidos`, { method: 'PATCH' }).catch(() => {});
+  };
+  if (real()) {
+    const revisar = () => {
+      if (!box.isConnected || !real()) { clearInterval(reloj); document.removeEventListener('visibilitychange', revisar); return; }
+      if (!document.hidden) actualizar().catch(() => {}); // sin conexión se reintenta en la próxima vuelta
+    };
+    const reloj = setInterval(revisar, 10000);
+    document.addEventListener('visibilitychange', revisar); // al volver a la app, sin esperar
+  }
   $('#envio').onsubmit = async (e) => {
     e.preventDefault(); const t = $('#txt').value.trim(); if (!t) return;
     $('#txt').value = '';
     if (real()) {
       try { await api('/mensajes', { method: 'POST', body: { paciente_id: Number(id), texto: t } }); }
-      catch (err) { $('#txt').value = t; return toast(err.message); }
+      catch (err) { if (box.isConnected) $('#txt').value = t; return toast(err.message); }
+      try { return await actualizar(true); } catch { /* ya se envió: se muestra aunque no se pueda recargar */ }
+      if (!box.isConnected) return;
     }
     CHATS[id].push({ d: 'out', t: esc(t) });
-    const vacio = box.querySelector('.empty'); if (vacio) vacio.remove();
-    box.insertAdjacentHTML('beforeend', `<div class="bub out">${esc(t)}</div>`);
-    box.parentElement.scrollTop = 1e6;
+    pintar(true);
   };
 };
 E.perfil = () => {
