@@ -35,7 +35,7 @@ List<CampoForm> camposPaciente({bool antecedentes = true}) => [
       const CampoForm('contacto_emerg_nombre', 'Contacto de emergencia'),
       const CampoForm('contacto_emerg_telefono', 'Teléfono de emergencia', tipo: Tipo.telefono),
       const CampoForm.seccion('Información clínica'),
-      const CampoForm('alergias', 'Alergias', tipo: Tipo.multilinea),
+      const CampoForm('alergias', 'Alergias', tipo: Tipo.multilinea, ayuda: 'Si no tiene, escribe "Ninguna conocida"'),
       if (antecedentes) const CampoForm('antecedentes', 'Antecedentes', tipo: Tipo.multilinea),
     ];
 

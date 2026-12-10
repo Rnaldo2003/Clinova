@@ -371,7 +371,7 @@
         .noprint{position:fixed;bottom:16px;right:16px;background:#0f72b8;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:600}@media print{.noprint{display:none}}</style></head><body>
         <button class="noprint" onclick="window.print()">Imprimir / Guardar PDF</button>
         <div class="top"><img src="${logo}" alt="Clinnova"><div class="dr"><b>Dr. ${esc(r.medico)}</b><span>${esc(r.especialidad || '')}</span>${r.colegiatura ? `<span>Colegiación ${esc(r.colegiatura)}</span>` : ''}<span>${esc(r.clinica || '')}</span></div></div>
-        <div class="pac"><b>${esc(r.paciente)}</b> · ${r.edad != null ? r.edad + ' años' : ''} · ${esc(r.expediente_no || '')}<br>Fecha: ${fecha(r.fecha)}<br>Alergias: <b style="color:${r.alergias ? '#a8322b' : 'inherit'}">${esc(r.alergias || 'Ninguna conocida')}</b></div>
+        <div class="pac"><b>${esc(r.paciente)}</b> · ${r.edad != null ? r.edad + ' años' : ''} · ${esc(r.expediente_no || '')}<br>Fecha: ${fecha(r.fecha)}<br>Alergias: <b style="color:${r.alergias ? '#a8322b' : 'inherit'}">${esc(r.alergias || 'Sin registrar')}</b></div>
         <div class="rx">Rx</div>${r.items.map((i, n) => `<div class="it"><b>${n + 1}. ${esc(i.medicamento)}</b>${i.dosis ? ' — ' + esc(i.dosis) : ''}<div class="d">${esc([i.frecuencia, i.duracion && 'durante ' + i.duracion].filter(Boolean).join(', '))}</div>${i.indicaciones ? `<div class="d"><i>${esc(i.indicaciones)}</i></div>` : ''}</div>`).join('')}
         ${r.notas ? `<p><b>Notas:</b> ${esc(r.notas)}</p>` : ''}<div class="firma"><div>Firma y sello<br><b>Dr. ${esc(r.medico)}</b></div></div></body></html>`);
       w.document.close();
@@ -447,7 +447,7 @@
           <div><span>Teléfono</span><b>${esc(yo.telefono || '—')}</b></div>
           <div style="grid-column:1/-1"><span>Dirección</span><b>${esc(yo.direccion || '—')}</b></div>
           <div style="grid-column:1/-1"><span>Contacto de emergencia</span><b>${esc(yo.contacto_emerg_nombre || '—')}${yo.contacto_emerg_telefono ? ' · ' + esc(yo.contacto_emerg_telefono) : ''}</b></div>
-          <div style="grid-column:1/-1"><span>Alergias</span><b style="color:${yo.alergias ? 'var(--crit)' : 'inherit'}">${esc(yo.alergias || 'Ninguna registrada')}</b></div>
+          <div style="grid-column:1/-1"><span>Alergias</span><b style="color:${yo.alergias ? 'var(--crit)' : 'inherit'}">${esc(yo.alergias || 'Sin registrar')}</b></div>
         </div>
         <div class="cb" style="display:flex;gap:8px;flex-wrap:wrap;padding-top:14px">
           <button class="btn" id="pEdit">Editar mis datos</button><button class="btn" id="pPass">${ic('i-lock')}Cambiar contraseña</button>

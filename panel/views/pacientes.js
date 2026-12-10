@@ -24,7 +24,7 @@ C.formPaciente = function (paciente, alGuardar) {
       { n: 'contacto_emerg_nombre', l: 'Contacto de emergencia' },
       { n: 'contacto_emerg_telefono', l: 'Teléfono de emergencia', t: 'tel' },
       { t: 'sec', l: 'Información clínica' },
-      { n: 'alergias', l: 'Alergias', t: 'textarea', ph: 'Ej. Penicilina, mariscos…' },
+      { n: 'alergias', l: 'Alergias', t: 'textarea', ph: 'Ej. Penicilina, mariscos…', hint: 'Si no tiene, escribe "Ninguna conocida". Vacío significa que no se ha preguntado' },
       { n: 'antecedentes', l: 'Antecedentes', t: 'textarea', ph: 'Enfermedades crónicas, cirugías, etc.' },
     ].filter((c) => c.n !== 'antecedentes' || C.permisos.clinicoVer()),
     textoBoton: nuevo ? 'Registrar paciente' : 'Guardar cambios',

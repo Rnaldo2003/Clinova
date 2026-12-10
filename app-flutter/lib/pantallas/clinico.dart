@@ -497,7 +497,8 @@ class _FormRecetaState extends State<FormReceta> {
   Map<String, dynamic>? paciente;
   final meds = GlobalKey<EditorMedicamentosState>();
   late final notas = TextEditingController(text: widget.notas ?? '');
-  String alergias = '';
+  String? alergias; // null mientras no se sepan
+  bool falloAlergias = false;
   String? error;
   bool guardando = false;
 
@@ -509,13 +510,35 @@ class _FormRecetaState extends State<FormReceta> {
   }
 
   Future<void> cargarAlergias() async {
-    if (paciente == null) return;
+    final id = paciente?['id'];
+    if (id == null) return;
+    // Si mientras tanto se eligió otro paciente, la respuesta ya no vale
+    bool vigente() => mounted && paciente?['id'] == id;
     try {
-      final p = await sesion.pedir('/pacientes/${paciente!['id']}');
-      if (mounted) setState(() => alergias = '${p['alergias'] ?? ''}');
+      final p = await sesion.pedir('/pacientes/$id');
+      if (vigente()) setState(() => alergias = '${p['alergias'] ?? ''}');
     } on ErrorApi {
-      // se guarda igual
+      if (vigente()) setState(() => falloAlergias = true);
     }
+  }
+
+  Widget avisoAlergias() {
+    if (!falloAlergias && (alergias == null || alergias!.isEmpty)) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(alergias == null ? 'Cargando alergias…' : 'Alergias: sin registrar. Pregúntale al paciente.', key: const Key('alergiasReceta')),
+      );
+    }
+    return Card(
+      key: const Key('alergiasReceta'),
+      margin: const EdgeInsets.only(top: 8),
+      color: rojo.withValues(alpha: .12),
+      child: ListTile(
+        dense: true,
+        leading: const Icon(Icons.warning_amber, color: rojo),
+        title: Text(falloAlergias ? 'No se pudieron cargar las alergias. Revísalas en el expediente antes de recetar.' : 'Alergias: $alergias', style: const TextStyle(color: rojo)),
+      ),
+    );
   }
 
   Future<void> guardar() async {
@@ -554,11 +577,15 @@ class _FormRecetaState extends State<FormReceta> {
         CampoPaciente(
           paciente: paciente,
           alElegir: (p) {
-            setState(() => paciente = p);
+            setState(() {
+              paciente = p;
+              alergias = null; // las del paciente anterior no deben quedar a la vista
+              falloAlergias = false;
+            });
             cargarAlergias();
           },
         ),
-        if (alergias.isNotEmpty) Card(margin: const EdgeInsets.only(top: 8), color: rojo.withValues(alpha: .12), child: ListTile(dense: true, leading: const Icon(Icons.warning_amber, color: rojo), title: Text('Alergias: $alergias', style: const TextStyle(color: rojo)))),
+        if (paciente != null) avisoAlergias(),
         const Titulo('Medicamentos'),
         EditorMedicamentos(key: meds, iniciales: widget.items),
         const SizedBox(height: 8),

@@ -130,7 +130,7 @@ const aPaciente = (p) => ({
   id: p.id, exp: esc(p.expediente_no || ''), nombre: esc(p.nombre || `${p.nombres} ${p.apellidos}`),
   nac: p.fecha_nacimiento ? String(p.fecha_nacimiento).slice(0, 10) : null, sexo: p.sexo,
   tel: esc(p.telefono || 'Sin teléfono'), sangre: esc(p.tipo_sangre || '—'),
-  alergia: esc(p.alergias || 'Ninguna conocida'), color: COLORES[p.id % COLORES.length],
+  alergia: esc(p.alergias || 'Sin registrar'), color: COLORES[p.id % COLORES.length],
 });
 function ponerPaciente(p) {
   const i = PACIENTES.findIndex((x) => x.id === p.id);
@@ -303,7 +303,7 @@ V.paciente = (id) => {
   <div class="card"><div class="kv">
     <div><small>Teléfono</small><b>${p.tel}</b></div><div><small>Tipo de sangre</small><b>${p.sangre}</b></div>
     <div><small>Nacimiento</small><b>${p.nac ? new Date(p.nac).toLocaleDateString('es-HN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'}</b></div>
-    <div><small>Alergias</small><b style="color:${p.alergia.startsWith('Ninguna') ? 'inherit' : 'var(--crit)'}">${p.alergia}</b></div>
+    <div><small>Alergias</small><b style="color:${/^(Ninguna|Sin registrar)/.test(p.alergia) ? 'inherit' : 'var(--crit)'}">${p.alergia}</b></div>
   </div></div>
   ${conRol('medico', 'enfermeria') ? '<h2 class="sec">Historial clínico</h2>' : ''}
   <div class="card" ${conRol('medico', 'enfermeria') ? '' : 'hidden'}>${HISTORIAL.map((h) => `<div class="hist"><i class="dot"></i><div><b>${h.t}</b> <small>· ${h.f}</small><div style="color:var(--ink-2);font-size:13px;margin-top:2px">${h.n}</div></div></div>`).join('') || '<div class="empty">Sin consultas registradas</div>'}</div>

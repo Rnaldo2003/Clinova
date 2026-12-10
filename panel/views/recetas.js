@@ -37,7 +37,7 @@ C.imprimirReceta = async function (id) {
         <div><span>Edad</span><b>${r.edad != null ? r.edad + ' años' : '—'}</b></div>
         <div><span>Fecha</span><b>${fecha(r.fecha)}</b></div>
         <div><span>Expediente</span>${esc(r.expediente_no || '—')}</div>
-        <div style="grid-column:span 2"><span>Alergias</span><span class="alerg" style="text-transform:none;letter-spacing:0;font-size:14px;color:${r.alergias ? '#a8322b' : '#17212c'}">${esc(r.alergias || 'Ninguna conocida')}</span></div>
+        <div style="grid-column:span 2"><span>Alergias</span><span class="alerg" style="text-transform:none;letter-spacing:0;font-size:14px;color:${r.alergias ? '#a8322b' : '#17212c'}">${esc(r.alergias || 'Sin registrar')}</span></div>
       </div>
       <div class="rx">Rx</div>
       ${r.items.map((i, n) => `<div class="it"><b>${n + 1}. ${esc(i.medicamento)}</b>${i.dosis ? ` — ${esc(i.dosis)}` : ''}
@@ -55,7 +55,7 @@ C.imprimirReceta = async function (id) {
 };
 
 // Formulario de receta (modal). paciente = {id, nombre} opcional
-C.formReceta = function ({ paciente, consultaId, items: iniciales, notas, alergias, alGuardar } = {}) {
+C.formReceta = function ({ paciente, consultaId, items: iniciales, notas, alGuardar } = {}) {
   let leer;
   C.formulario({
     titulo: iniciales ? 'Repetir receta' : 'Nueva receta', tam: 'lg', valores: { notas },
@@ -63,10 +63,26 @@ C.formReceta = function ({ paciente, consultaId, items: iniciales, notas, alergi
     textoBoton: 'Guardar receta',
     alAbrir(m) {
       const form = m.el.querySelector('form');
-      form.insertAdjacentHTML('afterbegin', C.buscaPacienteHTML() + '<div class="fsec">Medicamentos</div><div class="full" id="ritems"></div>');
+      form.insertAdjacentHTML('afterbegin', C.buscaPacienteHTML() + '<div class="full" data-alergias role="status"></div><div class="fsec">Medicamentos</div><div class="full" id="ritems"></div>');
       C.montarBuscaPaciente(form, paciente);
       leer = C.editorItems(form.querySelector('#ritems'), iniciales);
-      if (alergias) form.insertAdjacentHTML('afterbegin', `<div class="alert full" style="margin:0">${C.icono('i-alert')}<div><b>Alergias:</b> ${C.esc(alergias)}</div></div>`);
+      // Las alergias son siempre las del paciente elegido: al cambiarlo se quitan las del anterior
+      const caja = form.querySelector('[data-alergias]'), elegido = form.querySelector('[name=paciente_id]');
+      const alerta = (html) => `<div class="alert" style="margin:0">${C.icono('i-alert')}<div>${html}</div></div>`;
+      const verAlergias = async () => {
+        const id = elegido.value;
+        caja.innerHTML = id ? '<span class="sub">Cargando alergias…</span>' : '';
+        if (!id) return;
+        let html;
+        try {
+          const p = await C.api('/pacientes/' + id);
+          html = p.alergias ? alerta(`<b>Alergias:</b> ${C.esc(p.alergias)}`) : '<span class="sub">Alergias: sin registrar. Pregúntale al paciente.</span>';
+        } catch { html = alerta('No se pudieron cargar las alergias. Revísalas en el expediente antes de recetar.'); }
+        if (elegido.value === id) caja.innerHTML = html; // si ya se eligió otro paciente, esta respuesta no vale
+      };
+      elegido.addEventListener('change', verAlergias);
+      form.querySelector('[data-bp]').addEventListener('input', verAlergias); // al escribir se borra la elección
+      verAlergias();
     },
     async guardar(d) {
       if (!d.paciente_id) throw new Error('Elige un paciente de la lista');
@@ -83,7 +99,7 @@ C.formReceta = function ({ paciente, consultaId, items: iniciales, notas, alergi
 C.repetirReceta = async function (id, alGuardar) {
   const r = await C.api('/recetas/' + id);
   C.formReceta({
-    paciente: { id: r.paciente_id, nombre: r.paciente }, items: r.items, notas: r.notas, alergias: r.alergias,
+    paciente: { id: r.paciente_id, nombre: r.paciente }, items: r.items, notas: r.notas,
     alGuardar: (nueva) => { if (alGuardar) alGuardar(nueva); else C.recargar(); C.imprimirReceta(nueva); },
   });
 };
