@@ -192,6 +192,9 @@ class _CargadorState<T> extends State<Cargador<T>> {
       if (mounted) setState(() { datos = r; error = null; });
     } on ErrorApi catch (e) {
       if (mounted) setState(() => error = e.mensaje);
+    } catch (_) {
+      // Respuesta con un formato inesperado: mejor un mensaje que la rueda girando para siempre
+      if (mounted) setState(() => error = 'No se pudieron mostrar los datos. Desliza hacia abajo para reintentar.');
     }
   }
 
