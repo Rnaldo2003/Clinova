@@ -186,13 +186,18 @@
     contador();
   }
 
+  // Única regla de "próxima", para que el inicio y Mis citas digan lo mismo:
+  // si ya está en la clínica, todo el día; si no, hasta una hora después de la hora de la cita
+  const esProxima = (c) => (['En espera', 'En consulta'].includes(c.estado) ? c.fecha >= hoyISO()
+    : ['Pendiente', 'Confirmada'].includes(c.estado) && aFecha(`${c.fecha} ${hora(c.hora_inicio)}`).getTime() + 3600000 >= Date.now());
+
   /* ---------------- Inicio ---------------- */
   VISTAS.inicio = async (v) => {
     const [r, citas, controles] = await Promise.all([contador(), api('/portal/citas'), api('/portal/seguimientos').catch(() => [])]);
     const h = new Date().getHours();
     const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
-    const c = r && r.proxima_cita;
-    const proximas = citas.filter((x) => ['Pendiente', 'Confirmada'].includes(x.estado) && x.fecha >= hoyISO()).length;
+    const proximas = citas.filter(esProxima).reverse(); // la API las da de la más lejana a la más cercana
+    const c = proximas[0];
     v.innerHTML = `
       <h1>${saludo}, ${esc(yo.nombres)}</h1>
       <p class="muted">${fechaLarga(new Date())}</p>
@@ -208,7 +213,7 @@
           <span>${s.fecha_programada < hoyISO() ? 'Debías volver el' : 'Vuelve el'} ${fecha(s.fecha_programada)}${s.medico ? ' · ' + esc(s.medico) : ''}</span></div></div>`).join('')}
         <a class="btn sm" href="#/citas" style="margin-top:8px">${ic('i-cal')}Pedir cita</a></div></div>` : ''}
       <div class="quick">
-        <a href="#/citas"><div class="qi c-blue">${ic('i-cal')}</div>Citas próximas<b>${proximas}</b></a>
+        <a href="#/citas"><div class="qi c-blue">${ic('i-cal')}</div>Citas próximas<b>${proximas.length}</b></a>
         <a href="#/mensajes"><div class="qi c-purple">${ic('i-msg')}</div>Mensajes nuevos<b>${r ? r.mensajes_sin_leer : 0}</b></a>
         <a href="#/recetas"><div class="qi c-green">${ic('i-pill')}</div>Recetas<b>${r ? r.recetas : 0}</b></a>
       </div>
@@ -224,10 +229,7 @@
     const citas = await api('/portal/citas');
     let ver = 'proximas';
     const pintar = () => {
-      const hoy = hoyISO();
-      const lista = ver === 'proximas'
-        ? citas.filter((c) => c.fecha >= hoy && !['Atendida', 'Cancelada', 'No asistio'].includes(c.estado)).reverse()
-        : citas.filter((c) => c.fecha < hoy || ['Atendida', 'Cancelada', 'No asistio'].includes(c.estado));
+      const lista = ver === 'proximas' ? citas.filter(esProxima).reverse() : citas.filter((c) => !esProxima(c));
       $('#clist').innerHTML = lista.length ? lista.map((c) => {
         const d = aFecha(c.fecha);
         const cancelable = ['Pendiente', 'Confirmada'].includes(c.estado) && aFecha(`${c.fecha} ${hora(c.hora_inicio)}`) > new Date();
