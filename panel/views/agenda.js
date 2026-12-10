@@ -5,6 +5,13 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
   const cat = await C.catalogos();
   const nueva = !cita;
   const c = cita || {};
+  // El médico o el servicio de la cita pueden estar desactivados y no venir en las listas:
+  // se agregan para que, al guardar, la cita no cambie de médico ni pierda el servicio sin querer
+  const falta = (lista, id) => Boolean(id) && !lista.some((x) => x.id === id);
+  const medicoInactivo = falta(cat.medicos, c.medico_id);
+  const medicos = medicoInactivo ? [{ id: c.medico_id, nombre: `${c.medico} (inactivo)` }, ...cat.medicos] : cat.medicos;
+  const servicios = falta(cat.servicios, c.servicio_id)
+    ? [{ id: c.servicio_id, nombre: `${c.servicio} · inactivo`, duracion_min: c.servicio_min }, ...cat.servicios] : cat.servicios;
   const medicoDefecto = c.medico_id || (C.yo.rol === 'medico' ? C.yo.id : cat.medicos[0] && cat.medicos[0].id);
   C.formulario({
     titulo: nueva ? 'Nueva cita' : 'Editar / reprogramar cita',
@@ -16,11 +23,12 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
       hora_fin: c.hora_fin ? String(c.hora_fin).slice(0, 5) : '',
     },
     campos: [
-      { n: 'medico_id', l: 'Médico', t: 'select', req: true, ops: cat.medicos.map((m) => [m.id, m.nombre + (m.especialidad ? ' · ' + m.especialidad : '')]) },
+      { n: 'medico_id', l: 'Médico', t: 'select', req: true, ops: medicos.map((m) => [m.id, m.nombre + (m.especialidad ? ' · ' + m.especialidad : '')]),
+        hint: medicoInactivo ? 'Este médico ya no está activo. Elige otro si la cita sigue pendiente.' : '' },
       { n: 'tipo', l: 'Tipo de cita', t: 'select', ops: cat.tipos_cita },
       { n: 'fecha', l: 'Fecha', t: 'date', req: true },
       { n: 'hora_inicio', l: 'Hora', t: 'time', req: true, step: 300 },
-      { n: 'servicio_id', l: 'Servicio', t: 'select', vacio: 'Sin servicio', ops: cat.servicios.map((s) => [s.id, `${s.nombre} (${s.duracion_min} min)`]) },
+      { n: 'servicio_id', l: 'Servicio', t: 'select', vacio: 'Sin servicio', ops: servicios.map((s) => [s.id, `${s.nombre} (${s.duracion_min} min)`]) },
       { n: 'hora_fin', l: 'Hora de fin', t: 'time', step: 300, hint: 'Opcional' },
       { n: 'motivo', l: 'Motivo', full: true, ph: 'Ej. Control de presión' },
       { n: 'notas', l: 'Notas internas', t: 'textarea' },
@@ -34,7 +42,7 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
       // Al elegir servicio, calcula la hora de fin
       const serv = form.querySelector('[name=servicio_id]'), ini = form.querySelector('[name=hora_inicio]'), fin = form.querySelector('[name=hora_fin]');
       const calc = () => {
-        const s = cat.servicios.find((x) => String(x.id) === serv.value);
+        const s = servicios.find((x) => String(x.id) === serv.value);
         if (!s || !ini.value) return;
         const [h, mi] = ini.value.split(':').map(Number);
         const t = h * 60 + mi + s.duracion_min;
@@ -47,7 +55,7 @@ C.formCita = async function ({ cita, paciente, fecha, alGuardar } = {}) {
       const caja = form.querySelector('[data-libres]'), med = form.querySelector('[name=medico_id]'), dia = form.querySelector('[name=fecha]');
       const minutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
       const duracion = () => {
-        const s = cat.servicios.find((x) => String(x.id) === serv.value);
+        const s = servicios.find((x) => String(x.id) === serv.value);
         if (s) return s.duracion_min;
         return ini.value && fin.value > ini.value ? minutos(fin.value) - minutos(ini.value) : '';
       };

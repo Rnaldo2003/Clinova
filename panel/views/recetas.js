@@ -21,6 +21,7 @@ C.imprimirReceta = async function (id) {
         .rx{font-size:34px;font-weight:800;color:#0f72b8;font-family:Georgia,serif;margin:6px 0 8px}
         .it{padding:12px 0;border-bottom:1px solid #e4ecf4}.it b{font-size:15.5px}
         .it .d{color:#3b4a5a;margin-top:2px}.it .i{color:#5a6b7d;font-style:italic;margin-top:2px}
+        .anulada{border:3px solid #a8322b;color:#a8322b;border-radius:10px;padding:10px 16px;margin:18px 0;text-align:center;font-size:15px}.anulada b{display:block;font-size:26px;letter-spacing:4px}
         .alerg{color:#a8322b;font-weight:600}
         .notas{margin-top:16px;color:#3b4a5a}
         .firma{margin-top:70px;display:flex;justify-content:flex-end}
@@ -32,6 +33,7 @@ C.imprimirReceta = async function (id) {
       <button class="noprint" onclick="window.print()">Imprimir / Guardar PDF</button>
       <div class="top"><img src="${logo}" alt="Clinnova">
         <div class="dr"><b>Dr. ${esc(r.medico)}</b><span>${esc(r.especialidad || 'Medicina')}</span>${r.colegiatura ? `<span>Colegiación ${esc(r.colegiatura)}</span>` : ''}<span>${esc(r.clinica || '')}</span></div></div>
+      ${r.anulada_en ? `<div class="anulada"><b>ANULADA</b>${C.fechaHora(r.anulada_en)}${r.anulada_por_nombre ? ' · ' + esc(r.anulada_por_nombre) : ''} · No es válida</div>` : ''}
       <div class="pac">
         <div><span>Paciente</span><b>${esc(r.paciente)}</b></div>
         <div><span>Edad</span><b>${r.edad != null ? r.edad + ' años' : '—'}</b></div>
@@ -114,7 +116,8 @@ C.vista('recetas', {
         <div class="acts">${C.permisos.clinico() ? `<button class="btn pri" id="nuevaR">${icono('i-plus')}Nueva receta</button>` : ''}</div></div>
       <div class="card">
         <div class="toolbar"><div class="sbox grow">${icono('i-search')}<input class="inp" id="rq" placeholder="Buscar por paciente o medicamento"></div>
-          ${C.yo.rol === 'medico' ? '<label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rmias"> Solo mis recetas</label>' : ''}</div>
+          ${C.yo.rol === 'medico' ? '<label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rmias"> Solo mis recetas</label>' : ''}
+          <label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ranul"> Ver anuladas</label></div>
         <div class="tbl-wrap" id="rlist">${C.cargando()}</div>
       </div>`;
 
@@ -122,20 +125,21 @@ C.vista('recetas', {
       const qs = new URLSearchParams();
       const q = C.$('#rq').value.trim(); if (q) qs.set('q', q);
       const m = C.$('#rmias'); if (m && m.checked) qs.set('medico_id', C.yo.id);
+      if (C.$('#ranul').checked) qs.set('anuladas', '1');
       const l = await api('/recetas?' + qs);
       C.$('#rcount').textContent = `${l.length} receta${l.length === 1 ? '' : 's'}`;
       C.$('#rlist').innerHTML = l.length ? `<table class="tbl"><thead><tr><th>N.º</th><th>Fecha</th><th>Paciente</th><th>Medicamentos</th><th>Médico</th><th></th></tr></thead><tbody>
         ${l.map((r) => {
-          const puede = C.permisos.admin() || (C.yo.rol === 'medico' && r.medico_id === C.yo.id);
+          const puede = !r.anulada_en && (C.permisos.admin() || (C.yo.rol === 'medico' && r.medico_id === C.yo.id));
           return `<tr>
-            <td class="sub">#${r.id}</td>
+            <td class="sub">#${r.id}${r.anulada_en ? ` <span class="tag b-red" title="${fechaHora(r.anulada_en)}">Anulada</span>` : ''}</td>
             <td style="white-space:nowrap">${fechaHora(r.fecha)}</td>
             <td><a class="who" href="#/expediente/${r.paciente_id}" style="text-decoration:none;color:inherit">${avatar(r.paciente)}<div><b>${esc(r.paciente)}</b><span>${esc(r.expediente_no || '')}</span></div></a></td>
             <td>${esc(r.medicamentos || '—')}</td>
             <td class="sub">${esc(r.medico)}</td>
             <td class="acts">
               ${r.consulta_id ? `<a class="ibtn" title="Ver consulta" href="#/consultas/ver/${r.consulta_id}">${icono('i-steth')}</a>` : ''}
-              ${C.permisos.clinico() ? `<button class="ibtn" title="Repetir receta" data-rep="${r.id}">${icono('i-swap')}</button>` : ''}
+              ${C.permisos.clinico() && !r.anulada_en ? `<button class="ibtn" title="Repetir receta" data-rep="${r.id}">${icono('i-swap')}</button>` : ''}
               <button class="ibtn" title="Imprimir" data-print="${r.id}">${icono('i-print')}</button>
               ${puede ? `<button class="ibtn dan" title="Anular" data-del="${r.id}">${icono('i-trash')}</button>` : ''}
             </td></tr>`;
@@ -145,13 +149,14 @@ C.vista('recetas', {
     const rec = () => cargar().catch(C.fallo);
     C.$('#rq').addEventListener('input', () => { clearTimeout(t); t = setTimeout(rec, 250); });
     const m = C.$('#rmias'); if (m) m.addEventListener('change', rec);
+    C.$('#ranul').addEventListener('change', rec);
     const nr = C.$('#nuevaR'); if (nr) nr.addEventListener('click', () => C.formReceta({ alGuardar: rec }));
     C.$('#rlist').addEventListener('click', async (e) => {
       const p = e.target.closest('[data-print]'), d = e.target.closest('[data-del]'), re = e.target.closest('[data-rep]');
       if (re) C.repetirReceta(re.dataset.rep, rec).catch(C.fallo);
       if (p) C.imprimirReceta(p.dataset.print);
       if (d) {
-        if (!(await C.confirmar(`¿Anular la receta #${d.dataset.del}? Esta acción no se puede deshacer.`, { si: 'Anular', peligro: true }))) return;
+        if (!(await C.confirmar(`¿Anular la receta #${d.dataset.del}? Dejará de ser válida y no se puede deshacer; queda en el historial como anulada.`, { si: 'Anular', peligro: true }))) return;
         try { await api('/recetas/' + d.dataset.del, { method: 'DELETE' }); C.aviso('Receta anulada'); rec(); } catch (err) { C.fallo(err); }
       }
     });

@@ -20,6 +20,8 @@ const COLUMNAS = [
   ['clinicas', 'intervalo_min', 'INT NOT NULL DEFAULT 30'],
   ['clinicas', 'dias_atencion', "VARCHAR(20) NOT NULL DEFAULT '1,2,3,4,5,6'"],
   ['clinicas', 'automatizaciones', 'TEXT NULL'],
+  ['recetas', 'anulada_en', 'DATETIME NULL'],
+  ['recetas', 'anulada_por', 'INT NULL'],
 ];
 
 const TABLAS = [

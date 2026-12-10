@@ -23,7 +23,7 @@ router.get('/', async (req, res, next) => {
       `SELECT c.id, c.fecha, c.motivo, c.diagnostico, c.cie10, c.cita_id,
               c.paciente_id, CONCAT(p.nombres,' ',p.apellidos) AS paciente, p.expediente_no,
               c.medico_id, CONCAT(u.nombres,' ',u.apellidos) AS medico,
-              (SELECT COUNT(*) FROM recetas r WHERE r.consulta_id = c.id) AS recetas
+              (SELECT COUNT(*) FROM recetas r WHERE r.consulta_id = c.id AND r.anulada_en IS NULL) AS recetas
          FROM consultas c
          JOIN pacientes p ON p.id = c.paciente_id
          JOIN usuarios u ON u.id = c.medico_id
@@ -33,7 +33,7 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Una consulta completa, con sus recetas
+// Una consulta completa, con sus recetas (las anuladas, solo con ?anuladas=1)
 router.get('/:id', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
@@ -43,7 +43,9 @@ router.get('/:id', async (req, res, next) => {
         WHERE c.id = ?`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Consulta no encontrada' });
     res.locals.expedienteId = rows[0].paciente_id;
-    const [recetas] = await pool.query('SELECT id, fecha, notas FROM recetas WHERE consulta_id = ?', [req.params.id]);
+    const [recetas] = await pool.query(
+      `SELECT id, fecha, notas, anulada_en FROM recetas
+        WHERE consulta_id = ? ${req.query.anuladas === '1' ? '' : 'AND anulada_en IS NULL'}`, [req.params.id]);
     for (const r of recetas) {
       [r.items] = await pool.query('SELECT * FROM receta_items WHERE receta_id = ?', [r.id]);
     }

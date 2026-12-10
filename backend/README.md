@@ -75,10 +75,10 @@ Debe responder: `{ "api": "ok", "db": "conectada", "mongo": "conectada" }`
 | GET  | `/api/consultas/:id` | Consulta completa con sus recetas |
 | POST | `/api/consultas` | Registrar. Si trae `cita_id`, la cita pasa a "Atendida". Con `receta: { notas, items }` guarda ambas juntas |
 | PUT  | `/api/consultas/:id` | Editar (solo el médico que la hizo o admin) |
-| GET  | `/api/recetas?paciente_id=&medico_id=&q=` | Lista y búsqueda por paciente o medicamento |
+| GET  | `/api/recetas?paciente_id=&medico_id=&q=` | Lista y búsqueda por paciente o medicamento. Con `anuladas=1` incluye las anuladas (igual en `/consultas/:id` y `/pacientes/:id/historial`) |
 | GET  | `/api/recetas/:id` | Receta con medicamentos y datos para imprimir |
 | POST | `/api/recetas` | Crear. Body: `paciente_id`, `consulta_id?`, `notas?`, `items: [{medicamento, dosis, frecuencia, duracion, indicaciones}]` |
-| DELETE | `/api/recetas/:id` | Anular (solo quien la hizo o admin) |
+| DELETE | `/api/recetas/:id` | Anular (solo quien la hizo o admin). No se borra: guarda `anulada_en` y `anulada_por` |
 
 ### Laboratorio
 

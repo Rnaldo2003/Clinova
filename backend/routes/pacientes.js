@@ -5,6 +5,15 @@ const pool = require('../db');
 const { puede, requirePermiso } = require('../permisos');
 const { problemaClave } = require('../services/claves');
 
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// En el portal se entra con el correo: dos pacientes con acceso no pueden compartirlo
+async function correoOcupado(email, pacienteId) {
+  const [[otro]] = await pool.query(
+    'SELECT id FROM pacientes WHERE LOWER(email) = ? AND portal_activo = 1 AND id <> ?', [email.toLowerCase(), pacienteId]);
+  return Boolean(otro);
+}
+
 // Listar pacientes (con búsqueda opcional ?q=texto)
 router.get('/', async (req, res, next) => {
   try {
@@ -43,12 +52,10 @@ router.post('/:id/portal', async (req, res, next) => {
     }
     const email = String(req.body.email || '').trim().toLowerCase();
     const { password } = req.body;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Escribe un correo válido' });
+    if (!CORREO.test(email)) return res.status(400).json({ error: 'Escribe un correo válido' });
     const problema = problemaClave(password, email);
     if (problema) return res.status(400).json({ error: problema });
-    const [[otro]] = await pool.query(
-      'SELECT id FROM pacientes WHERE LOWER(email) = ? AND portal_activo = 1 AND id <> ?', [email, req.params.id]);
-    if (otro) return res.status(409).json({ error: 'Otro paciente ya usa ese correo en el portal' });
+    if (await correoOcupado(email, req.params.id)) return res.status(409).json({ error: 'Otro paciente ya usa ese correo en el portal' });
     const hash = await bcrypt.hash(password, 10);
     const [r] = await pool.query(
       // La contraseña que entrega la clínica es temporal: el paciente la cambia al entrar
@@ -72,6 +79,7 @@ router.delete('/:id/portal', async (req, res, next) => {
 });
 
 // Expediente completo: consultas, recetas (con medicamentos), citas y signos vitales
+// Las recetas anuladas solo salen con ?anuladas=1
 router.get('/:id/historial', async (req, res, next) => {
   try {
     // Recepción y laboratorio solo reciben las citas; lo clínico queda vacío
@@ -86,9 +94,10 @@ router.get('/:id/historial', async (req, res, next) => {
          FROM consultas c JOIN usuarios u ON u.id = c.medico_id
         WHERE c.paciente_id = ? ORDER BY c.fecha DESC`, [id]);
     const [recetas] = await pool.query(
-      `SELECT r.id, r.fecha, r.notas, r.consulta_id, CONCAT(u.nombres,' ',u.apellidos) AS medico
+      `SELECT r.id, r.fecha, r.notas, r.consulta_id, r.anulada_en, CONCAT(u.nombres,' ',u.apellidos) AS medico
          FROM recetas r JOIN usuarios u ON u.id = r.medico_id
-        WHERE r.paciente_id = ? ORDER BY r.fecha DESC`, [id]);
+        WHERE r.paciente_id = ? ${req.query.anuladas === '1' ? '' : 'AND r.anulada_en IS NULL'}
+        ORDER BY r.fecha DESC`, [id]);
     for (const r of recetas) {
       [r.items] = await pool.query(
         'SELECT medicamento, dosis, frecuencia, duracion, indicaciones FROM receta_items WHERE receta_id = ?', [r.id]);
@@ -176,6 +185,15 @@ router.put('/:id', requirePermiso('pacientesEditar'), async (req, res, next) => 
     const b = req.body;
     if (!b.nombres || !b.apellidos) return res.status(400).json({ error: 'nombres y apellidos son obligatorios' });
     if (b.sexo && !['M', 'F', 'O'].includes(b.sexo)) return res.status(400).json({ error: 'sexo debe ser M, F u O' });
+    const [[p]] = await pool.query('SELECT email, portal_activo FROM pacientes WHERE id = ?', [req.params.id]);
+    if (!p) return res.status(404).json({ error: 'Paciente no encontrado' });
+    const email = String(b.email || '').trim() || null;
+    // Con acceso al portal, un correo vacío, mal escrito o repetido le impediría entrar
+    if (p.portal_activo && (email || '').toLowerCase() !== (p.email || '').trim().toLowerCase()) {
+      if (!email) return res.status(400).json({ error: 'Este paciente entra al portal con su correo. Escribe uno o quítale antes el acceso al portal.' });
+      if (!CORREO.test(email)) return res.status(400).json({ error: 'Escribe un correo válido: el paciente lo usa para entrar al portal' });
+      if (await correoOcupado(email, req.params.id)) return res.status(409).json({ error: 'Otro paciente ya usa ese correo en el portal' });
+    }
     const [r] = await pool.query(
       `UPDATE pacientes SET
          identidad=?, nombres=?, apellidos=?, fecha_nacimiento=?, sexo=?, telefono=?, email=?,
@@ -183,7 +201,7 @@ router.put('/:id', requirePermiso('pacientesEditar'), async (req, res, next) => 
          contacto_emerg_nombre=?, contacto_emerg_telefono=?
        WHERE id=?`,
       [b.identidad || null, b.nombres, b.apellidos, b.fecha_nacimiento || null, b.sexo || null, b.telefono || null,
-       b.email || null, b.direccion || null, b.tipo_sangre || null, b.alergias || null,
+       email, b.direccion || null, b.tipo_sangre || null, b.alergias || null,
        // quien no ve los antecedentes no puede borrarlos sin querer
        puede(req.usuario, 'clinicoVer'), b.antecedentes || null, b.contacto_emerg_nombre || null, b.contacto_emerg_telefono || null,
        req.params.id]

@@ -198,7 +198,7 @@ C.vista('consultas', {
 
   async ver(el, id) {
     const { api, esc, icono, fechaHora } = C;
-    const k = await api('/consultas/' + id);
+    const k = await api(`/consultas/${id}?anuladas=1`);
     const puedeEditar = C.permisos.admin() || (C.yo.rol === 'medico' && k.medico_id === C.yo.id);
     const bloque = (t, v) => (v ? `<div style="margin-bottom:14px"><div class="fsec" style="border:0;padding:0;margin:0 0 4px">${t}</div><div style="white-space:pre-wrap">${esc(v)}</div></div>` : '');
     el.innerHTML = `
@@ -218,7 +218,7 @@ C.vista('consultas', {
         </div></div>
         <div class="card"><div class="ch"><h3>${icono('i-pill')}Recetas de esta consulta</h3></div>
           <div class="cb">${k.recetas.length ? k.recetas.map((r) => `<div style="padding:10px 0;border-bottom:1px solid var(--line-2)">
-            <div style="display:flex;align-items:center"><b>Receta #${r.id}</b><span style="margin-left:auto"></span>${C.permisos.clinico() ? `<button class="btn sm ghost" data-repetir="${r.id}">${icono('i-swap')}Repetir</button>` : ''}<button class="btn sm ghost" data-print="${r.id}">${icono('i-print')}Imprimir</button></div>
+            <div style="display:flex;align-items:center"><b>Receta #${r.id}</b>${r.anulada_en ? '&nbsp;<span class="tag b-red">Anulada</span>' : ''}<span style="margin-left:auto"></span>${C.permisos.clinico() && !r.anulada_en ? `<button class="btn sm ghost" data-repetir="${r.id}">${icono('i-swap')}Repetir</button>` : ''}<button class="btn sm ghost" data-print="${r.id}">${icono('i-print')}Imprimir</button></div>
             ${r.items.map((i) => `<div class="sub" style="margin-top:4px"><b style="color:var(--ink)">${esc(i.medicamento)}</b> ${esc([i.dosis, i.frecuencia, i.duracion].filter(Boolean).join(' · '))}</div>`).join('')}
           </div>`).join('') : C.vacio('Sin recetas', '', 'i-pill')}</div>
         </div>

@@ -25,7 +25,7 @@ Sistema de gestión médica para clínicas y consultorios — proyecto de la cla
 | **Agenda** | Citas por día y médico, cambiar estado, agendar, reprogramar, cancelar, signos vitales y "Atender" |
 | **Expediente** | Ficha completa con alergias, consultas, recetas, citas, signos vitales, seguimientos, documentos, constancias, cobros y actividad |
 | **Consultas** | Atender (motivo, exploración, diagnóstico CIE-10, tratamiento y receta en una sola pantalla), ver y editar |
-| **Recetas** | Lista, nueva receta, imprimir / guardar PDF y anular |
+| **Recetas** | Lista, nueva receta, imprimir / guardar PDF y anular (no se borra: *Ver anuladas* muestra cuándo) |
 | **Laboratorio** | Pedir estudios, cargar resultados, revisarlos e imprimirlos. El paciente los ve cuando el médico los marca como revisados |
 | **Seguimientos** | Controles pendientes, atrasados y de hoy; se crean desde la consulta o el expediente |
 | **Cobros** | Cobrar una cita o un servicio, abonos, anular, caja del día, cuentas por cobrar y recibo imprimible |
@@ -79,10 +79,34 @@ flutter run                      # con el emulador abierto y la API prendida
 flutter build apk --release      # genera el instalable en build/app/outputs/flutter-apk/
 ```
 
-- En el emulador la API se encuentra en `http://10.0.2.2:4000` (ya viene puesto). En un teléfono real, toca **Dirección del servidor** y pon la IP de la computadora.
+- En el emulador la API se encuentra en `http://10.0.2.2:4000` (ya viene puesto). En un teléfono real, toca **Dirección del servidor** y pon `http://`, la IP de la computadora y `:4000`.
+- `http://` solo funciona dentro de la red local (los datos viajan sin cifrar por esa red). Para usar la app por internet, la API debe tener `https://`.
 - La sesión se cierra al cerrar la app.
 - Si la carpeta del proyecto está dentro de OneDrive, la compilación puede fallar porque bloquea archivos temporales: reintenta o saca el proyecto de OneDrive.
 - Prueba automática (usa datos de prueba): `flutter test integration_test --dart-define=CORREO=... --dart-define=CLAVE=... --dart-define=NUEVA=...`
+
+### Firmar la app (opcional)
+
+Para pruebas no hace falta: sin clave propia, la app se firma con la de depuración de tu computadora. Créala antes de repartir la app al personal de una clínica (para poder actualizarla siempre, aunque cambies de computadora) o de publicarla en Google Play, que la exige. Solo se hace una vez:
+
+1. Genera la clave fuera del proyecto (`keytool` viene con Java y te pedirá una contraseña):
+
+   ```powershell
+   keytool -genkeypair -v -keystore "$HOME\clinnova.jks" -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias clinnova
+   ```
+
+2. Crea `app-flutter/android/key.properties` (git lo ignora), con `/` en la ruta:
+
+   ```properties
+   storeFile=C:/Users/TU_USUARIO/clinnova.jks
+   storePassword=TU_CONTRASEÑA
+   keyAlias=clinnova
+   keyPassword=TU_CONTRASEÑA
+   ```
+
+- Guarda copia de `clinnova.jks` y su contraseña: sin ellas no podrás publicar actualizaciones de la app.
+- Usa solo letras sin tilde, números y guiones en la contraseña; otros signos pueden leerse mal en ese archivo.
+- Si un teléfono ya tiene la app firmada con la clave de depuración, hay que desinstalarla antes de instalar la nueva. Los datos están en el servidor y no se pierden.
 
 ## Trabajo diario
 

@@ -288,6 +288,13 @@ class _NuevaCitaState extends State<NuevaCita> {
       if (!mounted) return;
       setState(() {
         medicos = (cat['medicos'] as List).cast<Map<String, dynamic>>();
+        // El médico de la cita puede estar desactivado: se agrega para no cambiarlo sin querer
+        if (edita && medico != null && !medicos.any((m) => (m['id'] as num).toInt() == medico)) {
+          medicos = [
+            {'id': medico, 'nombre': '${widget.cita!['medico']} (inactivo)'},
+            ...medicos,
+          ];
+        }
         medico ??= sesion.rol == 'medico' ? sesion.id : (medicos.firstOrNull?['id'] as num?)?.toInt();
       });
       await cargarHorarios();

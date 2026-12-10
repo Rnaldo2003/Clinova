@@ -84,7 +84,7 @@ C.vista('expediente', {
 
     const pid = encodeURIComponent(id);
     const si = (permiso, ruta, vacioDe) => (C.permisos[permiso]() ? api(ruta) : vacioDe);
-    const [p, h, lab, segs, docs, certs, cobros] = await Promise.all([api('/pacientes/' + id), api(`/pacientes/${id}/historial`),
+    const [p, h, lab, segs, docs, certs, cobros] = await Promise.all([api('/pacientes/' + id), api(`/pacientes/${id}/historial?anuladas=1`),
       si('labVer', '/laboratorio?paciente_id=' + pid, []),
       si('segVer', '/seguimientos?paciente_id=' + pid, []),
       si('docs', '/documentos?paciente_id=' + pid, []),
@@ -131,10 +131,10 @@ C.vista('expediente', {
       } else if (pestana === 'recetas') {
         box.innerHTML = h.recetas.length ? `<div class="tl">${h.recetas.map((r) => `
           <div class="tli"><div class="d">${fechaHora(r.fecha)} · ${esc(r.medico)}</div>
-            <b>Receta #${r.id}</b>
+            <b>Receta #${r.id}</b>${r.anulada_en ? ` <span class="tag b-red">Anulada · ${fechaHora(r.anulada_en)}</span>` : ''}
             ${r.items.map((i) => `<p><strong>${esc(i.medicamento)}</strong> ${esc([i.dosis, i.frecuencia, i.duracion].filter(Boolean).join(' · '))}</p>`).join('')}
             <button class="btn sm ghost" data-print="${r.id}" style="margin-top:4px;padding-left:0">${icono('i-print')}Imprimir</button>
-            ${C.permisos.clinico() ? `<button class="btn sm ghost" data-repetir="${r.id}" style="margin-top:4px">${icono('i-swap')}Repetir</button>` : ''}
+            ${C.permisos.clinico() && !r.anulada_en ? `<button class="btn sm ghost" data-repetir="${r.id}" style="margin-top:4px">${icono('i-swap')}Repetir</button>` : ''}
           </div>`).join('')}</div>` : vacio('Sin recetas', '', 'i-pill');
       } else if (pestana === 'laboratorio') {
         box.innerHTML = lab.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Estudio</th><th>Solicitada</th><th>Médico</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -205,7 +205,7 @@ C.vista('expediente', {
       <div class="card">
         <div class="tabs">
           ${verClinico ? `<button data-t="consultas">Consultas <span class="n">${h.consultas.length}</span></button>
-          <button data-t="recetas">Recetas <span class="n">${h.recetas.length}</span></button>` : ''}
+          <button data-t="recetas">Recetas <span class="n">${h.recetas.filter((r) => !r.anulada_en).length}</span></button>` : ''}
           ${C.permisos.labVer() ? `<button data-t="laboratorio">Laboratorio <span class="n">${lab.length}</span></button>` : ''}
           <button data-t="citas">Citas <span class="n">${h.citas.length}</span></button>
           ${verClinico ? `<button data-t="signos">Signos vitales <span class="n">${h.signos.length}</span></button>` : ''}

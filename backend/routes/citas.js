@@ -58,8 +58,9 @@ router.get('/:id', async (req, res, next) => {
     const [rows] = await pool.query(
       `SELECT c.*, DATE_FORMAT(c.fecha, '%Y-%m-%d') AS fecha,
               CONCAT(p.nombres,' ',p.apellidos) AS paciente, p.expediente_no,
-              CONCAT(u.nombres,' ',u.apellidos) AS medico
+              CONCAT(u.nombres,' ',u.apellidos) AS medico, s.nombre AS servicio, s.duracion_min AS servicio_min
          FROM citas c JOIN pacientes p ON p.id = c.paciente_id JOIN usuarios u ON u.id = c.medico_id
+         LEFT JOIN servicios s ON s.id = c.servicio_id
         WHERE c.id = ?`, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Cita no encontrada' });
     res.json(rows[0]);

@@ -207,6 +207,8 @@ CREATE TABLE recetas (
   medico_id     INT           NOT NULL,
   fecha         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   notas         VARCHAR(255),
+  anulada_en    DATETIME,                          -- una receta no se borra: se anula y queda el registro
+  anulada_por   INT,                               -- usuario que la anuló
   CONSTRAINT fk_rec_consulta FOREIGN KEY (consulta_id) REFERENCES consultas(id),
   CONSTRAINT fk_rec_paciente FOREIGN KEY (paciente_id) REFERENCES pacientes(id),
   CONSTRAINT fk_rec_medico   FOREIGN KEY (medico_id)   REFERENCES usuarios(id)

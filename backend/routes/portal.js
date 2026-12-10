@@ -103,7 +103,7 @@ router.get('/resumen', async (req, res, next) => {
         WHERE c.paciente_id = ? AND c.estado IN ('Pendiente','Confirmada','En espera')
           AND (c.fecha > CURDATE() OR (c.fecha = CURDATE() AND c.hora_inicio >= CURTIME() - INTERVAL 1 HOUR))
         ORDER BY c.fecha, c.hora_inicio LIMIT 1`, [id]);
-    const [[rec]] = await pool.query('SELECT COUNT(*) AS n FROM recetas WHERE paciente_id = ?', [id]);
+    const [[rec]] = await pool.query('SELECT COUNT(*) AS n FROM recetas WHERE paciente_id = ? AND anulada_en IS NULL', [id]);
     const sinLeer = mongoListo()
       ? await Mensaje.countDocuments({ paciente_id: id, 'autor.tipo': 'usuario', leido_paciente: false })
       : 0;
@@ -224,7 +224,7 @@ router.get('/recetas', async (req, res, next) => {
     const [recetas] = await pool.query(
       `SELECT r.id, r.fecha, r.notas, CONCAT(u.nombres,' ',u.apellidos) AS medico
          FROM recetas r JOIN usuarios u ON u.id = r.medico_id
-        WHERE r.paciente_id = ? ORDER BY r.fecha DESC`, [req.paciente.id]);
+        WHERE r.paciente_id = ? AND r.anulada_en IS NULL ORDER BY r.fecha DESC`, [req.paciente.id]);
     for (const r of recetas) {
       [r.items] = await pool.query(
         'SELECT medicamento, dosis, frecuencia, duracion, indicaciones FROM receta_items WHERE receta_id = ? ORDER BY id', [r.id]);
@@ -242,7 +242,7 @@ router.get('/recetas/:id', async (req, res, next) => {
               CONCAT(u.nombres,' ',u.apellidos) AS medico, u.colegiatura, e.nombre AS especialidad, cl.nombre AS clinica
          FROM recetas r JOIN pacientes p ON p.id = r.paciente_id JOIN usuarios u ON u.id = r.medico_id
          LEFT JOIN especialidades e ON e.id = u.especialidad_id LEFT JOIN clinicas cl ON cl.id = u.clinica_id
-        WHERE r.id = ? AND r.paciente_id = ?`, [req.params.id, req.paciente.id]);
+        WHERE r.id = ? AND r.paciente_id = ? AND r.anulada_en IS NULL`, [req.params.id, req.paciente.id]);
     if (!rows.length) return res.status(404).json({ error: 'Receta no encontrada' });
     const [items] = await pool.query('SELECT * FROM receta_items WHERE receta_id = ? ORDER BY id', [req.params.id]);
     res.json({ ...rows[0], items });

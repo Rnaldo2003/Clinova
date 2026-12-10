@@ -77,7 +77,7 @@ class _PantallaAccesoState extends State<PantallaAcceso> {
               controller: servidor,
               keyboardType: TextInputType.url,
               autocorrect: false,
-              decoration: const InputDecoration(helperText: 'Emulador: http://10.0.2.2:4000 · Teléfono: la IP de tu computadora', helperMaxLines: 2),
+              decoration: const InputDecoration(helperText: 'Emulador: http://10.0.2.2:4000 · Teléfono: http:// y la IP de tu computadora · Por internet: https://', helperMaxLines: 3),
             ),
         ]),
       ),

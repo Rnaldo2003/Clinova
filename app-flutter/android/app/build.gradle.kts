@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Clave propia para firmar la version final (opcional, ver README). android/key.properties no se sube a git.
+val archivoClave = rootProject.file("key.properties")
+val datosClave = Properties()
+if (archivoClave.exists()) {
+    archivoClave.inputStream().use { datosClave.load(it) }
 }
 
 android {
@@ -30,15 +39,31 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (archivoClave.exists()) {
+            create("release") {
+                storeFile = rootProject.file(datosClave.getProperty("storeFile"))
+                storePassword = datosClave.getProperty("storePassword")
+                keyAlias = datosClave.getProperty("keyAlias")
+                keyPassword = datosClave.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sin clave propia se firma con la de depuracion: sirve para pruebas, no para Google Play
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+gradle.taskGraph.whenReady {
+    if (!archivoClave.exists() && allTasks.any { it.path == ":app:assembleRelease" || it.path == ":app:bundleRelease" }) {
+        logger.warn("AVISO: version firmada con la clave de depuracion. Antes de repartirla, ver 'Firmar la app' en el README.")
+    }
 }

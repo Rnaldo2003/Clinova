@@ -16,6 +16,30 @@ class ErrorApi implements Exception {
   String toString() => mensaje;
 }
 
+/// Direcciones que no salen a internet: este equipo, el emulador o la red de la clínica.
+bool esRedLocal(String host) {
+  final ip = InternetAddress.tryParse(host);
+  if (ip == null) {
+    final nombre = host.toLowerCase();
+    return nombre == 'localhost' || nombre.endsWith('.local');
+  }
+  if (ip.isLoopback || ip.isLinkLocal) return true;
+  final b = ip.rawAddress;
+  if (ip.type == InternetAddressType.IPv6) return (b[0] & 0xfe) == 0xfc;
+  return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
+}
+
+/// Por qué no se puede usar esa dirección, o null si está bien.
+/// http viaja sin cifrar, así que solo se acepta dentro de la red local; por internet, https.
+String? problemaServidor(String direccion) {
+  final u = Uri.tryParse(direccion);
+  if (u == null || u.host.isEmpty || !(u.isScheme('http') || u.isScheme('https'))) {
+    return 'La dirección del servidor no es válida. Ejemplo: http://192.168.1.20:4000';
+  }
+  if (u.isScheme('https') || esRedLocal(u.host)) return null;
+  return 'Fuera de la red de la clínica la dirección debe empezar con https://, para que los datos viajen cifrados.';
+}
+
 class Sesion {
   String servidor = servidorPorDefecto;
   String? token;
@@ -55,10 +79,17 @@ class Sesion {
   bool get puedeAtender => _es(['medico']);
   bool get veClinico => _es(['medico', 'enfermeria']);
 
+  /// Dirección completa de una ruta. Todas las peticiones pasan por aquí.
+  Uri _uri(String ruta) {
+    final problema = problemaServidor(servidor);
+    if (problema != null) throw ErrorApi(problema);
+    return Uri.parse('$servidor/api$ruta');
+  }
+
   Future<dynamic> pedir(String ruta, {String metodo = 'GET', Object? cuerpo}) async {
     final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final peticion = await cliente.openUrl(metodo, Uri.parse('$servidor/api$ruta'));
+      final peticion = await cliente.openUrl(metodo, _uri(ruta));
       peticion.headers.contentType = ContentType.json;
       if (token != null) peticion.headers.set('Authorization', 'Bearer $token');
       if (cuerpo != null) peticion.add(utf8.encode(jsonEncode(cuerpo)));
@@ -89,7 +120,7 @@ class Sesion {
   Future<(Uint8List, String)> descargar(String ruta) async {
     final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final peticion = await cliente.getUrl(Uri.parse('$servidor/api$ruta'));
+      final peticion = await cliente.getUrl(_uri(ruta));
       if (token != null) peticion.headers.set('Authorization', 'Bearer $token');
       final respuesta = await peticion.close().timeout(const Duration(seconds: 60));
       final bytes = await respuesta.fold<BytesBuilder>(BytesBuilder(copy: false), (b, d) => b..add(d));
@@ -115,7 +146,7 @@ class Sesion {
   Future<dynamic> subir(String ruta, Uint8List bytes) async {
     final cliente = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final peticion = await cliente.postUrl(Uri.parse('$servidor/api$ruta'));
+      final peticion = await cliente.postUrl(_uri(ruta));
       peticion.headers.contentType = ContentType.binary;
       if (token != null) peticion.headers.set('Authorization', 'Bearer $token');
       peticion.contentLength = bytes.length;

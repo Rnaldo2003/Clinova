@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- usesCleartextTraffic: la API de la red local va por http. Android no permite limitarlo por
+         rangos de IP, asi que lib/api.dart (problemaServidor) exige https fuera de la red local. -->
     <application
         android:label="Clinnova"
         android:usesCleartextTraffic="true"
