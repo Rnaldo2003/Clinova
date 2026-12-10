@@ -11,6 +11,7 @@ const { enviarCorreo } = require('../services/correo');
 const limitarIntentos = require('../middleware/limite');
 const { limitarLogin, limitarCambioClave } = require('../middleware/limite');
 const { problemaClave, exigirCambio, huella } = require('../services/claves');
+const { esId } = require('../utiles');
 
 // Se compara contra esto cuando el correo no existe, para tardar lo mismo y no delatar qué correos hay
 const HASH_VACIO = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
@@ -104,6 +105,8 @@ router.post('/register', requireAuth, requireRol('admin', 'superadmin'), async (
     }
     const problema = problemaClave(b.password, b.email);
     if (problema) return res.status(400).json({ error: problema });
+    // Solo enteros: MySQL redondea, y un 1.2 acabaría siendo el rol 1 (superadmin)
+    if (b.rol_id && !esId(b.rol_id)) return res.status(400).json({ error: 'rol_id no es válido' });
     const rolId = Number(b.rol_id) || 3;
     // Solo un superadmin puede crear otro superadmin
     if (rolId === 1 && req.usuario.rol !== 'superadmin') {

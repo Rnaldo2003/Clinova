@@ -4,6 +4,7 @@ const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { problemaClave } = require('../services/claves');
+const { esId } = require('../utiles');
 
 const CAMPOS = `u.id, u.nombres, u.apellidos, u.email, u.telefono, u.colegiatura, u.activo, u.ultimo_acceso,
                 u.rol_id, r.nombre AS rol, u.especialidad_id, e.nombre AS especialidad`;
@@ -48,16 +49,19 @@ router.put('/:id', async (req, res, next) => {
     if (!b.nombres || !b.apellidos || !b.email || !b.rol_id) {
       return res.status(400).json({ error: 'nombres, apellidos, email y rol_id son obligatorios' });
     }
-    if (Number(b.rol_id) === 1 && req.usuario.rol !== 'superadmin') {
+    // Solo enteros: MySQL redondea, y un 1.2 acabaría siendo el rol 1 (superadmin)
+    if (!esId(b.rol_id)) return res.status(400).json({ error: 'rol_id no es válido' });
+    const rolId = Number(b.rol_id);
+    if (rolId === 1 && req.usuario.rol !== 'superadmin') {
       return res.status(403).json({ error: 'Solo un superadmin puede asignar el rol superadmin' });
     }
-    if (Number(req.params.id) === req.usuario.id && Number(b.rol_id) > 2) {
+    if (Number(req.params.id) === req.usuario.id && rolId > 2) {
       return res.status(400).json({ error: 'No puedes quitarte a ti mismo el rol de administrador' });
     }
     const [r] = await pool.query(
       `UPDATE usuarios SET nombres=?, apellidos=?, email=?, telefono=?, colegiatura=?, rol_id=?, especialidad_id=?
         WHERE id=?`,
-      [b.nombres, b.apellidos, b.email, b.telefono || null, b.colegiatura || null, b.rol_id,
+      [b.nombres, b.apellidos, b.email, b.telefono || null, b.colegiatura || null, rolId,
        b.especialidad_id || null, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Usuario no encontrado' });
     res.json({ mensaje: 'Usuario actualizado' });

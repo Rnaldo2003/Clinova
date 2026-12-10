@@ -2,7 +2,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { requireRol } = require('../middleware/auth');
-const { esFecha, hoyISO, texto } = require('../utiles');
+const { esFecha, hoyISO, texto, deshacer } = require('../utiles');
 
 const PUEDEN_EDITAR = requireRol('medico', 'admin', 'superadmin');
 
@@ -110,7 +110,7 @@ router.post('/', PUEDEN_EDITAR, async (req, res, next) => {
     await conn.commit();
     res.status(201).json({ id: r.insertId, receta_id: recetaId, mensaje: 'Consulta registrada' });
   } catch (e) {
-    if (conn) await conn.rollback();
+    await deshacer(conn);
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o cita no existe' });
     next(e);
   } finally { if (conn) conn.release(); }

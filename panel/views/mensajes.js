@@ -7,6 +7,8 @@ C.vista('mensajes', {
     const { api, esc, icono, avatar, vacio, hace, hora, fecha } = C;
     let actual = params[0] ? Number(params[0]) : null;
     let convs = [];
+    let turno = 0;        // cada apertura tiene el suyo: una respuesta atrasada no pinta encima de otra conversación
+    let mostrado = null;  // paciente cuya conversación está en pantalla
     const AREA = { Clinica: 'Clínica', Administrativa: 'Administrativa', Laboratorio: 'Laboratorio', Recepcion: 'Recepción' };
     let soloMias = !C.permisos.admin(); // cada rol empieza viendo lo que le toca responder
 
@@ -44,25 +46,36 @@ C.vista('mensajes', {
     }
 
     async function abrir(pid) {
-      actual = Number(pid);
+      const id = Number(pid), mio = ++turno, hilo = C.$('#thread');
+      actual = id;
       history.replaceState(null, '', '#/mensajes/' + actual);
       C.$$('.conv').forEach((c) => c.classList.toggle('on', Number(c.dataset.p) === actual));
-      const [p, msgs] = await Promise.all([api('/pacientes/' + actual), api(`/mensajes/paciente/${actual}`)]);
+      // Al cambiar de paciente se quita la conversación anterior, para no escribir en la que no es
+      if (mostrado !== id) { mostrado = null; hilo.innerHTML = C.cargando(); }
+      let p, msgs;
+      try { [p, msgs] = await Promise.all([api('/pacientes/' + id), api(`/mensajes/paciente/${id}`)]); }
+      catch (e) {
+        if (mio !== turno || !hilo.isConnected) return;
+        if (mostrado !== id) hilo.innerHTML = vacio('No se pudo abrir la conversación', e.message, 'i-alert');
+        throw e;
+      }
+      if (mio !== turno || !hilo.isConnected) return; // ya se abrió otra conversación o se salió de la sección
+      mostrado = id;
       const nombre = p.nombres + ' ' + p.apellidos;
       let ultimoDia = '';
       const burbujas = msgs.map((m) => {
         const dia = fecha(m.creado_en);
         const sep = dia !== ultimoDia ? `<div class="daysep">${dia}</div>` : '';
         ultimoDia = dia;
-        const mio = m.autor.tipo === 'usuario';
-        const puedoBorrar = (mio && m.autor.id === C.yo.id) || C.permisos.admin();
-        const visto = mio && p.portal_activo && m.leido_paciente ? ' · Visto' : '';
-        return `${sep}<div class="bub ${mio ? 'out' : 'in'}" ${puedoBorrar ? `data-m="${m._id}" title="Doble clic para borrar"` : ''}>
-          ${mio ? `<div class="who">${m.automatico ? 'Automático' : esc(m.autor.nombre)}</div>` : ''}${esc(m.texto)}
+        const propio = m.autor.tipo === 'usuario';
+        const puedoBorrar = (propio && m.autor.id === C.yo.id) || C.permisos.admin();
+        const visto = propio && p.portal_activo && m.leido_paciente ? ' · Visto' : '';
+        return `${sep}<div class="bub ${propio ? 'out' : 'in'}" ${puedoBorrar ? `data-m="${m._id}" title="Doble clic para borrar"` : ''}>
+          ${propio ? `<div class="who">${m.automatico ? 'Automático' : esc(m.autor.nombre)}</div>` : ''}${esc(m.texto)}
           ${m.adjunto && m.adjunto.nombre ? `<div class="att">${icono('i-file')}${esc(m.adjunto.nombre)}${m.adjunto.tamano_kb ? ` · ${m.adjunto.tamano_kb} KB` : ''}</div>` : ''}
           <time>${hora(m.creado_en)}${m.area ? ' · ' + esc(AREA[m.area] || m.area) : ''}${visto}</time></div>`;
       }).join('');
-      C.$('#thread').innerHTML = `
+      hilo.innerHTML = `
         <div class="thead">${avatar(nombre)}<div><b>${esc(nombre)}</b><span class="sub">${esc(p.expediente_no || '')} · ${esc(p.telefono || 'sin teléfono')}</span></div>
           <div class="acts">
             <button class="btn sm" id="entrante" title="Registrar un mensaje que el paciente envió por teléfono, WhatsApp o en persona">${icono('i-swap')}Registrar mensaje del paciente</button>
@@ -79,16 +92,8 @@ C.vista('mensajes', {
         </form>`;
       const b = C.$('#bubs'); b.scrollTop = b.scrollHeight;
 
-      // Marca como leídos los mensajes del paciente
-      const conv = convs.find((c) => c.paciente_id === actual);
-      if (conv && conv.mis_no_leidos) {
-        await api(`/mensajes/paciente/${actual}/leidos`, { method: 'PATCH' }).catch(() => {});
-        conv.no_leidos -= conv.mis_no_leidos;
-        conv.mis_no_leidos = 0;
-        pintarConvs();
-        C.contadores();
-      }
-
+      // Todo lo de esta conversación usa su propio id, nunca "actual", que puede haber cambiado
+      const refrescar = async () => { if (await cargarConvs() && actual === id) await abrir(id); };
       const ta = C.$('#texto');
       ta.focus();
       // Una respuesta rápida se escribe en la caja para revisarla antes de enviar
@@ -98,7 +103,7 @@ C.vista('mensajes', {
         e.preventDefault();
         const texto = ta.value.trim(); if (!texto) return;
         ta.disabled = true;
-        try { await api('/mensajes', { method: 'POST', body: { paciente_id: actual, texto } }); ta.value = ''; await cargarConvs(); await abrir(actual); }
+        try { await api('/mensajes', { method: 'POST', body: { paciente_id: id, texto } }); ta.value = ''; await refrescar(); }
         catch (err) { C.fallo(err); }
         finally { ta.disabled = false; }
       });
@@ -109,13 +114,23 @@ C.vista('mensajes', {
           { n: 'area', l: 'Área', t: 'select', ops: Object.entries(AREA), hint: 'Decide a quién se avisa' },
         ],
         textoBoton: 'Registrar',
-        async guardar(d) { await api('/mensajes/entrante', { method: 'POST', body: { ...d, paciente_id: actual } }); C.aviso('Mensaje registrado; se avisó al personal'); await cargarConvs(); await abrir(actual); C.contadores(); },
+        async guardar(d) { await api('/mensajes/entrante', { method: 'POST', body: { ...d, paciente_id: id } }); C.aviso('Mensaje registrado; se avisó al personal'); await refrescar(); C.contadores(); },
       }));
       b.addEventListener('dblclick', async (e) => {
         const m = e.target.closest('[data-m]'); if (!m) return;
         if (!(await C.confirmar('¿Borrar este mensaje?', { si: 'Borrar', peligro: true }))) return;
-        try { await api('/mensajes/' + m.dataset.m, { method: 'DELETE' }); await cargarConvs(); await abrir(actual); } catch (err) { C.fallo(err); }
+        try { await api('/mensajes/' + m.dataset.m, { method: 'DELETE' }); await refrescar(); } catch (err) { C.fallo(err); }
       });
+
+      // Marca como leídos los mensajes del paciente (al final: los botones ya deben funcionar mientras tanto)
+      const conv = convs.find((c) => c.paciente_id === id);
+      if (conv && conv.mis_no_leidos) {
+        await api(`/mensajes/paciente/${id}/leidos`, { method: 'PATCH' }).catch(() => {});
+        conv.no_leidos -= conv.mis_no_leidos;
+        conv.mis_no_leidos = 0;
+        if (hilo.isConnected) pintarConvs();
+        C.contadores();
+      }
     }
 
     C.$('#convs').addEventListener('click', (e) => {

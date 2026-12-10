@@ -1,7 +1,7 @@
 /* Clinnova Móvil — SPA sin dependencias (HTML + CSS + JS).
    Navegación por hash: #/login #/inicio #/agenda #/pacientes #/paciente/ID #/mensajes #/chat/ID #/perfil
    El login usa la API real y las pantallas muestran los datos de la base.
-   Si la API no está disponible, entra en modo demo con datos de ejemplo (los de clinnova.sql). */
+   Si la API no está disponible lo avisa y ofrece el modo demo, con datos de ejemplo (los de clinnova.sql). */
 
 // Servido por la API (también por un enlace público o desde el celular) usa la misma dirección;
 // abierto como archivo o desde otro servidor de esta computadora, apunta a localhost:4000.
@@ -225,7 +225,8 @@ V.login = () => `
     <div class="field"><label>Contraseña</label><div class="in">${ic('lock')}<input id="pass" type="password" placeholder="••••••••" autocomplete="current-password" required></div></div>
     <button class="btn block" id="go" type="submit" style="margin-top:8px">Iniciar sesión</button>
   </form>
-  <div class="hint">¿Sin conexión al servidor? Usa cualquier contraseña para entrar en <b>modo demo</b>.</div>
+  <div class="hint" id="ofrecer-demo" hidden>¿Solo quieres ver cómo funciona? El modo demo usa pacientes inventados y <b>no guarda nada</b>.
+    <button class="btn block ghost" id="demo" type="button" style="margin-top:10px">Entrar en modo demo</button></div>
 </div>`;
 
 V.inicio = () => {
@@ -425,18 +426,28 @@ V.nuevacita = () => {
 /* ---------- Eventos por pantalla ---------- */
 const E = {};
 E.login = () => {
+  const entrar = (s) => {
+    sesion = s;
+    sessionStorage.setItem('clinnova_sesion', JSON.stringify(sesion));
+    location.hash = '#/inicio';
+  };
+  $('#demo').onclick = () => entrar({ demo: true });
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const email = $('#email').value.trim(), password = $('#pass').value, btn = $('#go');
-    btn.disabled = true; btn.textContent = 'Entrando…';
+    const fallo = (t) => { $('#err').innerHTML = `<div class="err">${esc(t)}</div>`; btn.disabled = false; btn.textContent = 'Iniciar sesión'; };
+    btn.disabled = true; btn.textContent = 'Entrando…'; $('#err').innerHTML = '';
     try {
-      const r = await fetch(API + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(3000) });
+      const r = await fetch(API + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(15000) });
       const d = await r.json();
-      if (!r.ok) { $('#err').innerHTML = `<div class="err">${d.error || d.mensaje || 'Credenciales incorrectas'}</div>`; btn.disabled = false; btn.textContent = 'Iniciar sesión'; return; }
-      sesion = { token: d.token, demo: false };
-    } catch { sesion = { demo: true }; } // sin servidor → modo demo
-    sessionStorage.setItem('clinnova_sesion', JSON.stringify(sesion));
-    location.hash = '#/inicio';
+      if (!r.ok) return fallo(d.error || d.mensaje || 'Credenciales incorrectas');
+      if (!d.token) throw new Error('respuesta inesperada');
+      entrar({ token: d.token, demo: false });
+    } catch {
+      // Nunca se entra solo al modo demo: parecería que se trabaja con pacientes reales
+      fallo('No se pudo conectar con el servidor. Intenta de nuevo.');
+      $('#ofrecer-demo').hidden = false;
+    }
   };
 };
 E.agenda = () => {

@@ -6,10 +6,11 @@ const { mongoListo } = require('../mongo');
 const METODOS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 // Lecturas que sí quedan registradas: abrir un expediente, consulta, receta, resultado o documento
-const APERTURAS = /^\/api\/(pacientes\/\d+\/historial|consultas\/\d+|recetas\/\d+|laboratorio\/\d+|documentos\/\d+\/archivo)$/;
+const APERTURAS = /^\/api\/(pacientes\/[^/]+\/historial|consultas\/[^/]+|recetas\/[^/]+|laboratorio\/[^/]+|documentos\/[^/]+\/archivo)$/;
 
 function bitacora(req, res, next) {
-  const ruta = req.originalUrl.split('?')[0];
+  // Igual que Express: no distingue mayúsculas ni la barra final. Si no, /API/consultas/5/ no se registraría
+  const ruta = req.path.toLowerCase().replace(/\/+$/, '');
   const apertura = req.method === 'GET' && APERTURAS.test(ruta);
   if ((!METODOS.has(req.method) && !apertura) || !ruta.startsWith('/api/')) return next();
   const inicio = Date.now();

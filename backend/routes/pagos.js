@@ -5,7 +5,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { requirePermiso } = require('../permisos');
-const { esFecha, hoyISO, texto, esId, pacienteActivo } = require('../utiles');
+const { esFecha, hoyISO, texto, esId, pacienteActivo, deshacer } = require('../utiles');
 
 const METODOS = ['Efectivo', 'Tarjeta', 'Transferencia', 'Otro'];
 const MAXIMO = 1000000;
@@ -113,7 +113,7 @@ router.post('/', async (req, res, next) => {
     await conn.commit();
     res.status(201).json({ id: r.insertId, estado: estadoDe(total, abono), mensaje: 'Cobro registrado' });
   } catch (e) {
-    if (conn) await conn.rollback();
+    await deshacer(conn);
     next(e);
   } finally { if (conn) conn.release(); }
 });
@@ -143,7 +143,7 @@ router.post('/:id/abonos', async (req, res, next) => {
     await conn.commit();
     res.status(201).json({ estado, saldo: (total - pagado - monto) / 100, mensaje: 'Pago registrado' });
   } catch (e) {
-    if (conn) await conn.rollback();
+    await deshacer(conn);
     next(e);
   } finally { if (conn) conn.release(); }
 });

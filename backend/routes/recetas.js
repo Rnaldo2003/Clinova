@@ -1,6 +1,7 @@
 // RECETAS  ->  /api/recetas
 const router = require('express').Router();
 const pool = require('../db');
+const { deshacer } = require('../utiles');
 const { requireRol } = require('../middleware/auth');
 
 // Listar. Filtros: ?paciente_id ?medico_id ?q (paciente o medicamento)
@@ -64,8 +65,9 @@ router.post('/', requireRol('medico', 'admin', 'superadmin'), async (req, res, n
       }
     } catch (e) { return next(e); }
   }
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const [r] = await conn.query(
       'INSERT INTO recetas (consulta_id, paciente_id, medico_id, notas) VALUES (?,?,?,?)',
@@ -78,10 +80,10 @@ router.post('/', requireRol('medico', 'admin', 'superadmin'), async (req, res, n
     await conn.commit();
     res.status(201).json({ id: r.insertId, mensaje: 'Receta creada' });
   } catch (e) {
-    await conn.rollback();
+    await deshacer(conn);
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o consulta no existe' });
     next(e);
-  } finally { conn.release(); }
+  } finally { if (conn) conn.release(); }
 });
 
 // Anular receta: solo quien la hizo o un admin

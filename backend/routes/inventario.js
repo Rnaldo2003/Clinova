@@ -1,6 +1,7 @@
 // Rutas de INVENTARIO  ->  /api/inventario
 const router = require('express').Router();
 const pool = require('../db');
+const { deshacer } = require('../utiles');
 const { notificarRoles } = require('../services/notificar');
 
 // Listar inventario. ?bajo=1 devuelve solo lo que está por debajo del stock mínimo
@@ -90,8 +91,9 @@ router.post('/:id/movimiento', async (req, res, next) => {
   }
   const delta = tipo === 'Salida' ? -cantidad : cantidad;
 
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     // FOR UPDATE bloquea la fila para que dos salidas simultáneas no se pisen
     const [rows] = await conn.query('SELECT nombre, existencia, stock_minimo FROM inventario WHERE id = ? FOR UPDATE', [req.params.id]);
@@ -121,10 +123,10 @@ router.post('/:id/movimiento', async (req, res, next) => {
     }
     res.json({ mensaje: 'Movimiento registrado', existencia: nueva });
   } catch (e) {
-    await conn.rollback();
+    await deshacer(conn);
     next(e);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 

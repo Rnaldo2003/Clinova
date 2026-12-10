@@ -2,6 +2,7 @@
 //   Solicitada -> En proceso -> Lista -> Entregada (el médico la revisó; desde ahí la ve el paciente)
 const router = require('express').Router();
 const pool = require('../db');
+const { deshacer } = require('../utiles');
 const { requirePermiso, puede } = require('../permisos');
 const { notificar, notificarRoles } = require('../services/notificar');
 
@@ -81,7 +82,7 @@ router.post('/', requirePermiso('labOrdenar'), async (req, res, next) => {
     });
     res.status(201).json({ ids, mensaje: 'Orden creada' });
   } catch (e) {
-    if (conn) await conn.rollback();
+    await deshacer(conn);
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o consulta no existe' });
     next(e);
   } finally { if (conn) conn.release(); }
@@ -149,7 +150,7 @@ router.put('/:id/resultados', requirePermiso('labResultados'), async (req, res, 
     }
     res.json({ mensaje: finalizar ? 'Resultados listos' : 'Avance guardado', estado: finalizar ? 'Lista' : 'En proceso' });
   } catch (e) {
-    if (conn) await conn.rollback();
+    await deshacer(conn);
     next(e);
   } finally { if (conn) conn.release(); }
 });

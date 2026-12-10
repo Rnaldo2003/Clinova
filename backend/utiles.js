@@ -27,4 +27,11 @@ async function pacienteActivo(db, id) {
   return p || null;
 }
 
-module.exports = { esFecha, hoyISO, texto, esId, pacienteActivo };
+// Deshace una transacción dentro de un catch. Nunca lanza: si la conexión se perdió, la descarta
+// para que no vuelva al pool a medias (un error aquí detendría toda la API).
+async function deshacer(conn) {
+  if (!conn) return;
+  try { await conn.rollback(); } catch { conn.destroy(); }
+}
+
+module.exports = { esFecha, hoyISO, texto, esId, pacienteActivo, deshacer };

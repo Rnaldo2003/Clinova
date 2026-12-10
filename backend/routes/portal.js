@@ -16,7 +16,8 @@ const { problemaClave, exigirCambio, huella } = require('../services/claves');
 const { notificar, notificarRoles } = require('../services/notificar');
 const archivos = require('../services/archivos');
 const { esFecha } = require('../utiles');
-const { datosClinica, horariosLibres, aMin, diaSemana } = require('../services/clinica');
+const { datosClinica, horariosLibres, aMin, aHora, diaSemana } = require('../services/clinica');
+const { Rechazo, conAgenda, buscarChoque } = require('../services/agenda');
 const { AREAS, avisarMensaje } = require('../services/mensajeria');
 const { datosConstancia, datosReferencia } = require('../services/certificados');
 
@@ -173,17 +174,16 @@ router.post('/citas', async (req, res, next) => {
       "SELECT COUNT(*) AS n FROM citas WHERE paciente_id = ? AND estado = 'Pendiente' AND fecha >= CURDATE()", [req.paciente.id]);
     if (pend.n >= 3) return res.status(400).json({ error: 'Ya tienes 3 citas pendientes de confirmar. Espera la confirmación o cancela alguna.' });
 
-    const [choque] = await pool.query(
-      `SELECT id FROM citas WHERE medico_id = ? AND fecha = ? AND estado NOT IN ('Cancelada','No asistio')
-          AND hora_inicio < ADDTIME(?, SEC_TO_TIME(? * 60)) AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > ?`,
-      [b.medico_id, b.fecha, hora + ':00', clinica.intervalo, hora + ':00']);
-    if (choque.length) return res.status(409).json({ error: 'Ese horario se acaba de ocupar. Elige otro.' });
-
-    const motivo = b.motivo ? String(b.motivo).slice(0, 255) : null;
-    const [r] = await pool.query(
-      `INSERT INTO citas (clinica_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin, tipo, estado, motivo, notas)
-       VALUES (1, ?, ?, ?, ?, ADDTIME(?, SEC_TO_TIME(? * 60)), 'Consulta general', 'Pendiente', ?, 'Solicitada desde el portal de pacientes')`,
-      [req.paciente.id, b.medico_id, b.fecha, hora + ':00', hora + ':00', clinica.intervalo, motivo]);
+    const motivo = b.motivo ? String(b.motivo).slice(0, 200) : null;
+    const r = await conAgenda(med.id, async (conn) => {
+      const choque = await buscarChoque(conn, { medico_id: med.id, fecha: b.fecha, hora_inicio: hora, hora_fin: aHora(min + clinica.intervalo) });
+      if (choque) throw new Rechazo(409, 'Ese horario se acaba de ocupar. Elige otro.');
+      const [alta] = await conn.query(
+        `INSERT INTO citas (clinica_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin, tipo, estado, motivo, notas)
+         VALUES (1, ?, ?, ?, ?, ?, 'Consulta general', 'Pendiente', ?, 'Solicitada desde el portal de pacientes')`,
+        [req.paciente.id, med.id, b.fecha, hora, aHora(min + clinica.intervalo), motivo]);
+      return alta;
+    });
 
     const [[p]] = await pool.query('SELECT nombres, apellidos FROM pacientes WHERE id = ?', [req.paciente.id]);
     const aviso = {
@@ -193,7 +193,10 @@ router.post('/citas', async (req, res, next) => {
     await notificar([b.medico_id], aviso);
     await notificarRoles(['recepcion'], aviso);
     res.status(201).json({ id: r.insertId, mensaje: 'Solicitud enviada. La clínica confirmará tu cita.' });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e instanceof Rechazo) return res.status(e.status).json(e.cuerpo);
+    next(e);
+  }
 });
 
 // Cancelar una cita propia que aún no ha pasado

@@ -296,10 +296,22 @@ class _NuevaCitaState extends State<NuevaCita> {
     }
   }
 
+  /// Minutos que dura la cita que se reprograma (el servidor la conserva); null si no tiene hora de fin.
+  int? get duracion {
+    int? minutos(Object? h) {
+      final p = '${h ?? ''}'.split(':');
+      final horas = int.tryParse(p.first), min = p.length > 1 ? int.tryParse(p[1]) : null;
+      return horas == null || min == null ? null : horas * 60 + min;
+    }
+
+    final ini = minutos(widget.cita?['hora_inicio']), fin = minutos(widget.cita?['hora_fin']);
+    return ini == null || fin == null || fin <= ini ? null : fin - ini;
+  }
+
   Future<void> cargarHorarios() async {
     if (medico == null) return;
     try {
-      final r = await sesion.pedir('/citas/disponibilidad?medico_id=$medico&fecha=${isoDia(fecha)}${edita ? '&excluir=${widget.cita!['id']}' : ''}');
+      final r = await sesion.pedir('/citas/disponibilidad?medico_id=$medico&fecha=${isoDia(fecha)}${edita ? '&excluir=${widget.cita!['id']}' : ''}${duracion == null ? '' : '&duracion=$duracion'}');
       if (!mounted) return;
       setState(() {
         libres = (r['horarios'] as List).cast<String>();

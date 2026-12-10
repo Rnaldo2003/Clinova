@@ -2,25 +2,17 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { notificar } = require('../services/notificar');
-const { horariosLibres } = require('../services/clinica');
+const { horariosLibres, aMin, aHora } = require('../services/clinica');
+const { Rechazo, conAgenda, buscarChoque } = require('../services/agenda');
 const { avisoCita } = require('../services/automatizaciones');
 const { esFecha, esId } = require('../utiles');
 
 const ESTADOS = ['Pendiente', 'Confirmada', 'En espera', 'En consulta', 'Atendida', 'Cancelada', 'No asistio'];
 const TIPOS = ['Consulta general', 'Control', 'Seguimiento', 'Primera consulta', 'Resultado de laboratorio', 'Otro'];
 
-// Devuelve el id de otra cita activa del médico cuyo horario se cruce (sin hora de fin se asumen 30 min)
-async function buscarChoque(b, excluirId = 0) {
-  const fin = b.hora_fin || null;
-  const [rows] = await pool.query(
-    `SELECT id FROM citas
-      WHERE medico_id = ? AND fecha = ? AND id <> ? AND estado NOT IN ('Cancelada','No asistio')
-        AND hora_inicio < COALESCE(CAST(? AS TIME), ADDTIME(CAST(? AS TIME), '00:30:00'))
-        AND COALESCE(hora_fin, ADDTIME(hora_inicio, '00:30:00')) > CAST(? AS TIME)
-      LIMIT 1`,
-    [b.medico_id, b.fecha, excluirId, fin, b.hora_inicio, b.hora_inicio]);
-  return rows.length ? rows[0].id : null;
-}
+const OCUPADO = 'El médico ya tiene una cita a esa hora';
+// Estados de una cita que ya terminó o no se hará
+const CERRADAS = ['Atendida', 'Cancelada', 'No asistio'];
 
 // Listar citas. Filtros opcionales: ?fecha=YYYY-MM-DD  ?medico_id=1  ?estado=Confirmada
 router.get('/', async (req, res, next) => {
@@ -76,6 +68,7 @@ router.get('/:id', async (req, res, next) => {
 
 // Editar o reprogramar una cita (valida choques de horario sin contarse a sí misma)
 // Body: { paciente_id, medico_id, fecha, hora_inicio, hora_fin?, tipo?, motivo?, notas?, servicio_id? }
+// Lo opcional que no venga se conserva; para borrarlo se envía null. Sin hora_fin, la cita mantiene su duración.
 router.put('/:id', async (req, res, next) => {
   try {
     const b = req.body;
@@ -84,23 +77,35 @@ router.put('/:id', async (req, res, next) => {
     }
     if (b.tipo && !TIPOS.includes(b.tipo)) return res.status(400).json({ error: 'tipo inválido', permitidos: TIPOS });
     if (b.hora_fin && b.hora_fin <= b.hora_inicio) return res.status(400).json({ error: 'La hora de fin debe ser después de la hora de inicio' });
-    const choque = await buscarChoque(b, req.params.id);
-    if (choque) return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
-    const [[antes]] = await pool.query(
-      "SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, TIME_FORMAT(hora_inicio, '%H:%i') AS hora, estado FROM citas WHERE id = ?", [req.params.id]);
-    const [r] = await pool.query(
-      // Si cambia el día, la hora o el paciente, hay que volver a avisar (va primero: aún compara con los datos viejos)
-      `UPDATE citas SET recordatorio_enviado = IF(fecha = ? AND hora_inicio = CAST(? AS TIME) AND paciente_id = ?, recordatorio_enviado, NULL),
-          paciente_id=?, medico_id=?, servicio_id=?, fecha=?, hora_inicio=?, hora_fin=?, tipo=?, motivo=?, notas=?
-        WHERE id=?`,
-      [b.fecha, b.hora_inicio, b.paciente_id,
-       b.paciente_id, b.medico_id, b.servicio_id || null, b.fecha, b.hora_inicio, b.hora_fin || null,
-       b.tipo || 'Consulta general', b.motivo || null, b.notas || null, req.params.id]);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Cita no encontrada' });
-    if (antes && !['Cancelada', 'Atendida', 'No asistio'].includes(antes.estado)
+    const antes = await conAgenda(b.medico_id, async (conn, medicoId) => {
+      const [[c]] = await conn.query(
+        `SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, TIME_FORMAT(hora_inicio, '%H:%i') AS hora, TIME_FORMAT(hora_fin, '%H:%i') AS fin,
+                estado, servicio_id, tipo, motivo, notas FROM citas WHERE id = ? FOR UPDATE`, [req.params.id]);
+      if (!c) throw new Rechazo(404, 'Cita no encontrada');
+      const valor = (campo) => (b[campo] === undefined ? c[campo] : b[campo] || null);
+      let fin = b.hora_fin || null;
+      if (b.hora_fin === undefined && c.fin) {
+        const m = aMin(b.hora_inicio) + aMin(c.fin) - aMin(c.hora);
+        if (!(m < 24 * 60)) throw new Rechazo(400, 'Con esa hora la cita terminaría después de medianoche');
+        fin = aHora(m);
+      }
+      const choque = await buscarChoque(conn, { medico_id: medicoId, fecha: b.fecha, hora_inicio: b.hora_inicio, hora_fin: fin }, req.params.id);
+      if (choque) throw new Rechazo(409, OCUPADO, { cita_id: choque });
+      await conn.query(
+        // Si cambia el día, la hora o el paciente, hay que volver a avisar (va primero: aún compara con los datos viejos)
+        `UPDATE citas SET recordatorio_enviado = IF(fecha = ? AND hora_inicio = CAST(? AS TIME) AND paciente_id = ?, recordatorio_enviado, NULL),
+            paciente_id=?, medico_id=?, servicio_id=?, fecha=?, hora_inicio=?, hora_fin=?, tipo=?, motivo=?, notas=?
+          WHERE id=?`,
+        [b.fecha, b.hora_inicio, b.paciente_id,
+         b.paciente_id, medicoId, valor('servicio_id'), b.fecha, b.hora_inicio, fin,
+         valor('tipo') || 'Consulta general', valor('motivo'), valor('notas'), req.params.id]);
+      return c;
+    });
+    if (!CERRADAS.includes(antes.estado)
         && (antes.fecha !== b.fecha || antes.hora !== String(b.hora_inicio).slice(0, 5))) await avisoCita(req.params.id, 'reprogramada');
     res.json({ mensaje: 'Cita actualizada' });
   } catch (e) {
+    if (e instanceof Rechazo) return res.status(e.status).json(e.cuerpo);
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o servicio no existe' });
     next(e);
   }
@@ -121,17 +126,16 @@ router.post('/', async (req, res, next) => {
     }
 
     if (b.hora_fin && b.hora_fin <= b.hora_inicio) return res.status(400).json({ error: 'La hora de fin debe ser después de la hora de inicio' });
-    const choque = await buscarChoque(b);
-    if (choque) {
-      return res.status(409).json({ error: 'El médico ya tiene una cita a esa hora', cita_id: choque });
-    }
-
-    const [r] = await pool.query(
-      `INSERT INTO citas (clinica_id, paciente_id, medico_id, servicio_id, fecha, hora_inicio, hora_fin, tipo, estado, motivo)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [b.clinica_id || 1, b.paciente_id, b.medico_id, b.servicio_id || null, b.fecha, b.hora_inicio,
-       b.hora_fin || null, b.tipo || 'Consulta general', b.estado || 'Pendiente', b.motivo || null]
-    );
+    const r = await conAgenda(b.medico_id, async (conn, medicoId) => {
+      const choque = await buscarChoque(conn, { ...b, medico_id: medicoId });
+      if (choque) throw new Rechazo(409, OCUPADO, { cita_id: choque });
+      const [alta] = await conn.query(
+        `INSERT INTO citas (clinica_id, paciente_id, medico_id, servicio_id, fecha, hora_inicio, hora_fin, tipo, estado, motivo)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [b.clinica_id || 1, b.paciente_id, medicoId, b.servicio_id || null, b.fecha, b.hora_inicio,
+         b.hora_fin || null, b.tipo || 'Consulta general', b.estado || 'Pendiente', b.motivo || null]);
+      return alta;
+    });
     // Aviso al médico (MongoDB)
     const [[p]] = await pool.query('SELECT nombres, apellidos FROM pacientes WHERE id = ?', [b.paciente_id]);
     await notificar([b.medico_id], {
@@ -143,6 +147,7 @@ router.post('/', async (req, res, next) => {
     if (!['Cancelada', 'Atendida', 'No asistio', 'En consulta', 'En espera'].includes(b.estado)) await avisoCita(r.insertId, 'agendada');
     res.status(201).json({ id: r.insertId, mensaje: 'Cita creada' });
   } catch (e) {
+    if (e instanceof Rechazo) return res.status(e.status).json(e.cuerpo);
     if (e.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'El paciente, médico o servicio no existe' });
     next(e);
   }
@@ -155,10 +160,21 @@ router.patch('/:id/estado', async (req, res, next) => {
     if (!ESTADOS.includes(estado)) {
       return res.status(400).json({ error: 'estado inválido', permitidos: ESTADOS });
     }
-    const [[previa]] = await pool.query('SELECT estado FROM citas WHERE id = ?', [req.params.id]);
-    const [r] = await pool.query('UPDATE citas SET estado = ? WHERE id = ?', [estado, req.params.id]);
-    if (!r.affectedRows) return res.status(404).json({ error: 'Cita no encontrada' });
-    if (previa && previa.estado !== estado && ['Confirmada', 'Cancelada'].includes(estado)) {
+    const [[previa]] = await pool.query('SELECT estado, medico_id FROM citas WHERE id = ?', [req.params.id]);
+    if (!previa) return res.status(404).json({ error: 'Cita no encontrada' });
+    if (CERRADAS.includes(previa.estado) && !CERRADAS.includes(estado)) {
+      // Reabrir una cita vuelve a ocupar su horario, que otra pudo haber tomado
+      await conAgenda(previa.medico_id, async (conn, medicoId) => {
+        const [[c]] = await conn.query('SELECT medico_id, fecha, hora_inicio, hora_fin FROM citas WHERE id = ? FOR UPDATE', [req.params.id]);
+        if (!c || c.medico_id !== medicoId) throw new Rechazo(409, 'La cita acaba de cambiar. Vuelve a intentarlo.');
+        const choque = await buscarChoque(conn, c, req.params.id);
+        if (choque) throw new Rechazo(409, 'Ese horario ya lo ocupa otra cita. Reprograma esta antes de reabrirla.', { cita_id: choque });
+        await conn.query('UPDATE citas SET estado = ? WHERE id = ?', [estado, req.params.id]);
+      });
+    } else {
+      await pool.query('UPDATE citas SET estado = ? WHERE id = ?', [estado, req.params.id]);
+    }
+    if (previa.estado !== estado && ['Confirmada', 'Cancelada'].includes(estado)) {
       await avisoCita(req.params.id, estado === 'Confirmada' ? 'confirmada' : 'cancelada');
     }
 
@@ -173,7 +189,10 @@ router.patch('/:id/estado', async (req, res, next) => {
       });
     }
     res.json({ mensaje: 'Estado actualizado', estado });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e instanceof Rechazo) return res.status(e.status).json(e.cuerpo);
+    next(e);
+  }
 });
 
 module.exports = router;
