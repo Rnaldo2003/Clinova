@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// En el emulador de Android, 10.0.2.2 es la computadora donde corre la API.
-/// En un teléfono real se cambia en la pantalla de inicio de sesión por la IP de la computadora.
-const servidorPorDefecto = String.fromEnvironment('SERVIDOR', defaultValue: 'http://10.0.2.2:4000');
+/// Dirección de la API. Se fija al compilar: flutter run --dart-define=SERVIDOR=http://192.168.1.20:4000
+/// Sin ella: en el emulador de Android la computadora es 10.0.2.2; el simulador de iPhone
+/// comparte la red de la Mac, así que es 127.0.0.1. Un teléfono real necesita la IP de la computadora.
+const _servidorDefinido = String.fromEnvironment('SERVIDOR');
+final servidorPorDefecto = _servidorDefinido.isNotEmpty
+    ? _servidorDefinido
+    : (Platform.isAndroid ? 'http://10.0.2.2:4000' : 'http://127.0.0.1:4000');
 
 class ErrorApi implements Exception {
   ErrorApi(this.mensaje, [this.estado = 0, this.codigo]);

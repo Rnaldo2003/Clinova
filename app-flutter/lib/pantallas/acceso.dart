@@ -13,8 +13,7 @@ class PantallaAcceso extends StatefulWidget {
 class _PantallaAccesoState extends State<PantallaAcceso> {
   final correo = TextEditingController();
   final clave = TextEditingController();
-  final servidor = TextEditingController(text: sesion.servidor);
-  bool entrando = false, verClave = false, verServidor = false;
+  bool entrando = false, verClave = false;
   String? error;
 
   Future<void> entrar() async {
@@ -22,7 +21,6 @@ class _PantallaAccesoState extends State<PantallaAcceso> {
       return setState(() => error = 'Completa tu correo y contraseña');
     }
     setState(() { entrando = true; error = null; });
-    sesion.servidor = servidor.text.trim().replaceAll(RegExp(r'/+$'), '');
     try {
       await sesion.entrar(correo.text.trim(), clave.text);
       widget.alEntrar();
@@ -70,15 +68,6 @@ class _PantallaAccesoState extends State<PantallaAcceso> {
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: rojo))),
           const SizedBox(height: 18),
           FilledButton(key: const Key('entrar'), onPressed: entrando ? null : entrar, child: Text(entrando ? 'Entrando…' : 'Iniciar sesión')),
-          const SizedBox(height: 20),
-          TextButton(onPressed: () => setState(() => verServidor = !verServidor), child: const Text('Dirección del servidor')),
-          if (verServidor)
-            TextField(
-              controller: servidor,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: const InputDecoration(helperText: 'Emulador: http://10.0.2.2:4000 · Teléfono: http:// y la IP de tu computadora · Por internet: https://', helperMaxLines: 3),
-            ),
         ]),
       ),
     );

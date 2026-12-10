@@ -16,7 +16,9 @@ const pool = require('../db');
 const { problemaClave, REGLA } = require('../services/claves');
 
 (async () => {
-  const [email, password, rol = 'admin', nombres = 'Usuario', apellidos = 'Clinnova'] = process.argv.slice(2);
+  // pnpm pasa el "--" de "npm run x -- ..." como un argumento más: se ignora
+  const args = process.argv.slice(2).filter((a) => a !== '--');
+  const [email, password, rol = 'admin', nombres = 'Usuario', apellidos = 'Clinnova'] = args;
   if (!email || !password) {
     console.log('Uso: npm run crear-usuario -- <email> <password> [rol] [nombres] [apellidos]');
     process.exit(1);
